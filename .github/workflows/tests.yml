@@ -1,0 +1,100 @@
+name: Run tests
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.13"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    name: Code quality checks
+    env:
+      HAS_IDA_CREDS: ${{ secrets.HCLI_API_KEY != '' && secrets.IDA_LICENSE_ID != '' }}
+
+    outputs:
+      has_ida_creds: ${{ steps.check-creds.outputs.has_ida_creds }}
+
+    steps:
+      - name: Check IDA credentials availability
+        id: check-creds
+        run: echo "has_ida_creds=$HAS_IDA_CREDS" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Formatting and lint
+        run: ./scripts/lint.sh
+
+      - name: Plugin manifest lint
+        run: uv run --frozen hcli plugin lint plugin
+
+      - name: Name tests (no IDA)
+        run: uv run --frozen pytest -v tests/test_names.py
+
+      - name: Tests skipped notification
+        if: env.HAS_IDA_CREDS != 'true'
+        run: |
+          echo "::warning::IDA tests were skipped (no credentials available)"
+          echo "Configure the HCLI_API_KEY and IDA_LICENSE_ID repository secrets."
+
+  test:
+    runs-on: ubuntu-latest
+    needs: lint
+    if: needs.lint.outputs.has_ida_creds == 'true'
+
+    strategy:
+      matrix:
+        ida_version:
+          - version: "9.5"
+            installer_path: "release/ida-home/9.5/ida-home_95_x64linux.run"
+      fail-fast: false
+
+    name: Running tests on IDA Home ${{ matrix.ida_version.version }}
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Install IDA Home ${{ matrix.ida_version.version }}
+        uses: HexRaysSA/ida-hcli-actions/install-ida@v1
+        with:
+          installer-id: ${{ matrix.ida_version.installer_path }}
+          license-id: ${{ secrets.IDA_LICENSE_ID }}
+          api-key: ${{ secrets.HCLI_API_KEY }}
+          python-version: "3.13"
+          clean: "false"
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Run tests
+        run: uv run --frozen pytest -v --junitxml=test-results.xml
+        env:
+          IDALOG: ${{ github.workspace }}/ida.log
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: test-results-ida-home-${{ matrix.ida_version.version }}
+          path: |
+            test-results.xml
+            ida.log
+          retention-days: 30

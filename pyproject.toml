@@ -1,0 +1,52 @@
+[project]
+name = "namespace-folder"
+version = "0.1.0"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "ida-domain>=0.6.0",
+    "ida-settings>=3.5",
+]
+
+[dependency-groups]
+dev = [
+    "clang-format==23.1.5",
+    "pytest>=8",
+    "ruff==0.17.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 80
+target-version = "py311"
+
+# Black-style layout, which the Google Python Style Guide names.
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.ruff.lint]
+select = ["ANN", "B", "D", "E", "F", "I", "N", "W"]
+# D1xx demands a docstring everywhere; private helpers often need none.
+ignore = ["ANN401", "D1"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+# Google style: one import per line, ordered lexicographically.
+[tool.ruff.lint.isort]
+case-sensitive = false
+force-single-line = true
+force-sort-within-sections = true
+known-first-party = ["conftest", "namespace_folder"]
+order-by-type = false
+single-line-exclusions = ["typing"]
+
+[tool.pytest.ini_options]
+pythonpath = ["plugin"]
+testpaths = ["tests"]
+# Raised inside IDA's SWIG layer, not by this plugin.
+filterwarnings = [
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+]

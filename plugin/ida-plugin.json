@@ -1,0 +1,61 @@
+{
+    "IDAMetadataDescriptorVersion": 1,
+    "plugin": {
+        "name": "namespace_folder",
+        "version": "0.1.0",
+        "entryPoint": "namespace_folder_entry.py",
+        "description": "Places functions in folders named after their C++ namespaces and classes, and keeps them there as functions are renamed, created and deleted",
+        "idaVersions": ">=9.5",
+        "requiresPython": ">=3.11",
+        "license": "MIT",
+        "categories": [
+            "ui-ux-and-visualization"
+        ],
+        "keywords": [
+            "c++",
+            "namespace",
+            "folders",
+            "functions"
+        ],
+        "pythonDependencies": [
+            "ida-domain>=0.6.0",
+            "ida-settings>=3.5"
+        ],
+        "urls": {
+            "repository": "https://github.com/n0pcc/namespace_folder"
+        },
+        "authors": [
+            {
+                "name": "Patrick Wollgast",
+                "email": "0x90@n0p.cc"
+            }
+        ],
+        "settings": [
+            {
+                "key": "enabled",
+                "type": "boolean",
+                "required": false,
+                "default": true,
+                "name": "Enabled",
+                "documentation": "Enable function folders for namespaces and classes"
+            },
+            {
+                "key": "max_depth",
+                "type": "string",
+                "required": false,
+                "default": "2",
+                "name": "Max Depth",
+                "documentation": "Maximum depth of nested function folders. Must be a positive integer (1 or greater). Components beyond this depth stay embedded in the function name rather than becoming folders. There is no value for unlimited depth — pick a large number if you want every namespace component folded.",
+                "validation_pattern": "^[1-9][0-9]*$"
+            },
+            {
+                "key": "respect_user_folders",
+                "type": "boolean",
+                "required": false,
+                "default": true,
+                "name": "Respect User Folders",
+                "documentation": "Leave a function where it is when it sits in a folder that neither its name nor its debug info derives"
+            }
+        ]
+    }
+}

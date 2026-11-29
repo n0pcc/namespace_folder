@@ -1,0 +1,100 @@
+"""Shared fixtures: an isolated IDA user directory and the sample database.
+
+`IDAUSR` is replaced before anything imports idalib, so no installed plugin
+loads into the test process.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import tempfile
+from typing import Callable, Iterator, TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from ida_domain import Database
+
+RESOURCES = Path(__file__).parent / 'resources'
+SAMPLE = RESOURCES / 'sample.elf'
+SAMPLE_DEBUG = RESOURCES / 'sample-debug.elf'
+PLUGIN_ROOT = Path(__file__).parents[1] / 'plugin'
+
+_IDAUSR = pytest.StashKey[Path]()
+
+
+def make_idausr(root: Path) -> Path:
+    """An IDA user directory holding only the active licence."""
+    root.mkdir(parents=True, exist_ok=True)
+    active = Path.home() / '.idapro'
+    for source in [*active.glob('*.hexlic'), active / 'ida.reg']:
+        if source.is_file():
+            shutil.copy2(source, root / source.name)
+    return root
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    idausr = make_idausr(
+        Path(tempfile.mkdtemp(prefix='namespace-folder-idausr-'))
+    )
+    config.stash[_IDAUSR] = idausr
+    os.environ['IDAUSR'] = str(idausr)
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    shutil.rmtree(config.stash[_IDAUSR], ignore_errors=True)
+
+
+@pytest.fixture(
+    scope='session', params=[SAMPLE, SAMPLE_DEBUG], ids=['plain', 'debug']
+)
+def sample(request: pytest.FixtureRequest) -> Path:
+    """Each build of the sample: without and with debug info."""
+    return request.param
+
+
+@pytest.fixture(scope='session')
+def analyzed_idb(
+    sample: Path, tmp_path_factory: pytest.TempPathFactory
+) -> Path:
+    """The sample, auto-analyzed once and saved."""
+    from ida_domain import Database
+    from ida_domain.database import IdaCommandOptions
+
+    binary = tmp_path_factory.mktemp('analyzed') / sample.name
+    shutil.copy2(sample, binary)
+    with Database.open(
+        str(binary),
+        IdaCommandOptions(auto_analysis=True, new_database=True),
+        save_on_close=True,
+    ):
+        pass
+    return binary.with_name(binary.name + '.i64')
+
+
+@pytest.fixture
+def db(analyzed_idb: Path, tmp_path: Path) -> Iterator[Database]:
+    """A private copy of the analyzed sample, discarded after the test."""
+    from ida_domain import Database
+
+    copy = tmp_path / analyzed_idb.name
+    shutil.copy2(analyzed_idb, copy)
+    with Database.open(str(copy), save_on_close=False) as opened:
+        yield opened
+
+
+@pytest.fixture
+def folder_of(db: Database) -> Callable[[str], str]:
+    """The folder of the function named `name`."""
+    from namespace_folder import folders
+
+    def lookup(name: str) -> str:
+        func = db.functions.get_by_name(name)
+        assert func is not None, name
+        folder = folders.entry_folder(func.start_ea)
+        assert folder is not None, name
+        return folder
+
+    return lookup

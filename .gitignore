@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.i64
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+ida.log
+test-results.xml

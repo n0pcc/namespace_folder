@@ -1,0 +1,3 @@
+#!/bin/sh
+# Checks the working tree, so stage what you lint.
+exec "$(git rev-parse --show-toplevel)/scripts/lint.sh"
