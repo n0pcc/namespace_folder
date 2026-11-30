@@ -6,11 +6,8 @@ current values through it at every event.
 
 from __future__ import annotations
 
-from ida_domain import Database
 import ida_idaapi
 import ida_settings
-
-from namespace_folder import hooks
 
 
 class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
@@ -18,6 +15,12 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
 
     def __init__(self, settings: ida_settings.PluginSettings) -> None:
         super().__init__()
+        # Imported here: under idalib, IDA loads the plugin while ida_domain
+        # itself is still being imported.
+        from ida_domain import Database
+
+        from namespace_folder import hooks
+
         db = Database.open()
         self._hooks = hooks.FolderHooks(db, settings)
         # Pending analysis, as on a new database, which opens before its
