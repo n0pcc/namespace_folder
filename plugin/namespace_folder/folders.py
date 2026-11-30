@@ -110,9 +110,6 @@ def _move(
     if rc == ida_dirtree.DTE_OK:
         tree.chdir(target)
         rc = tree.link(ea)
-        if rc != ida_dirtree.DTE_OK:
-            tree.chdir(source)
-            tree.link(ea)
     tree.chdir(cwd)
     return rc
 
