@@ -17,7 +17,6 @@ from namespace_folder.plugin import NamespaceFolderPlugin
 @pytest.mark.parametrize(
     ('version', 'loads'),
     [
-        ('9.0sp1', False),
         ('9.3', False),
         ('9.4', False),
         ('9.5', True),

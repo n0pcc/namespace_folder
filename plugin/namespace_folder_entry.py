@@ -14,9 +14,8 @@ _MINIMUM_VERSION = (9, 5)
 
 
 def _kernel_version() -> Tuple[int, ...]:
-    # "9.0sp1" reads as (9,): a service-pack suffix drops its component.
     version = ida_kernwin.get_kernel_version()
-    return tuple(int(part) for part in version.split('.') if part.isdigit())
+    return tuple(int(part) for part in version.split('.'))
 
 
 def _should_load() -> bool:
