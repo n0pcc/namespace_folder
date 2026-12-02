@@ -59,7 +59,10 @@ with Database.open(path,
                    save_on_close=new) as db:
     TREE = ida_dirtree.get_std_dirtree(ida_dirtree.DIRTREE_FUNCS)
     if mode == 'unanalyzed':
-        report = {'analyzed': db.auto_analysis.is_idle()}
+        report = {
+            'analyzed': db.auto_analysis.is_idle(),
+            'swept': location(db, '_ZSt9terminatev')[1],
+        }
     elif new:
         report = {
             'analyzed': location(db, '_ZNK5outer5inner4deep6Widget5ValueEv')[1],
@@ -123,6 +126,47 @@ def _run(
     return json.loads(marker[2:])
 
 
+# A plugin that waits the analysis out as it starts, and notes the analysis
+# end. IDA starts plugins in file-name order.
+_WAITING_PLUGIN = """
+import os
+from pathlib import Path
+
+import ida_auto
+import ida_idaapi
+import ida_idp
+
+
+class WaitingHooks(ida_idp.IDB_Hooks):
+    def auto_empty_finally(self):
+        (Path(os.environ['IDAUSR']) / 'analysis-end-seen').touch()
+
+
+class WaitingPlugmod(ida_idaapi.plugmod_t):
+    def __init__(self):
+        super().__init__()
+        self.hooks = WaitingHooks()
+        self.hooks.hook()
+        if not ida_auto.auto_is_ok():
+            ida_auto.auto_wait()
+
+    def __del__(self):
+        self.hooks.unhook()
+
+
+class WaitingPlugin(ida_idaapi.plugin_t):
+    flags = ida_idaapi.PLUGIN_MULTI | ida_idaapi.PLUGIN_HIDE
+    wanted_name = 'waiting'
+    comment = help = wanted_hotkey = ''
+
+    def init(self):
+        return WaitingPlugmod()
+
+
+def PLUGIN_ENTRY():
+    return WaitingPlugin()
+"""
+
 # Where IDA's DWARF plugin files the functions the child renames.
 _DWARF_FOLDER = '/usr\x1dinclude\x1dc++\x1d11/bits/char_traits.h'
 
@@ -148,6 +192,27 @@ def test_plugin_sweeps_after_analysis_and_follows_renames_and_settings(
     }
 
 
+def test_a_later_plugin_waiting_for_analysis_sees_its_end_and_the_sweep_runs(
+    sample: Path, tmp_path: Path
+) -> None:
+    binary = tmp_path / sample.name
+    shutil.copy2(sample, binary)
+    idausr = _idausr(tmp_path, {})
+    (idausr / 'plugins' / 'zz_later.py').write_text(_WAITING_PLUGIN)
+    assert _run(idausr, 'analyze', binary)['analyzed'] == '/outer/inner'
+    assert (idausr / 'analysis-end-seen').exists()
+
+
+def test_an_earlier_plugin_waiting_for_analysis_leaves_the_sweep_running(
+    sample: Path, tmp_path: Path
+) -> None:
+    binary = tmp_path / sample.name
+    shutil.copy2(sample, binary)
+    idausr = _idausr(tmp_path, {})
+    (idausr / 'plugins' / 'aa_earlier.py').write_text(_WAITING_PLUGIN)
+    assert _run(idausr, 'analyze', binary)['analyzed'] == '/outer/inner'
+
+
 def test_reopened_database_is_not_swept_and_follows_renames(
     sample: Path,
     tmp_path: Path,
@@ -165,6 +230,9 @@ def test_reopened_database_with_pending_analysis_is_swept(
 ) -> None:
     _analyze(sample, tmp_path, {}, pending=True)
     idb = tmp_path / (sample.name + '.i64')
+    # A later plugin that waits the analysis out must not cancel the sweep.
+    plugins = tmp_path / 'idausr' / 'plugins'
+    (plugins / 'zz_later.py').write_text(_WAITING_PLUGIN)
     # The analysis run left max_depth at 1.
     assert _run(tmp_path / 'idausr', 'reopen', idb) == {
         'kept': '/outer',
@@ -172,13 +240,16 @@ def test_reopened_database_with_pending_analysis_is_swept(
     }
 
 
-def test_a_new_database_without_analysis_stays_unanalyzed(
+def test_a_new_database_without_analysis_is_swept_unanalyzed(
     sample: Path, tmp_path: Path
 ) -> None:
     binary = tmp_path / sample.name
     shutil.copy2(sample, binary)
     idausr = _idausr(tmp_path, {})
-    assert _run(idausr, 'unanalyzed', binary) == {'analyzed': False}
+    assert _run(idausr, 'unanalyzed', binary) == {
+        'analyzed': False,
+        'swept': '/std',
+    }
 
 
 def test_disabled_plugin_places_nothing(sample: Path, tmp_path: Path) -> None:

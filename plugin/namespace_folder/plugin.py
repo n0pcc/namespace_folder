@@ -22,23 +22,18 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
         from namespace_folder import hooks
 
         db = Database.open()
-        self._hooks = hooks.FolderHooks(db, settings)
-        # Pending analysis, as on a new database, which opens before its
-        # analysis runs, is waited out before one sweep; that includes the
-        # debug-info loader's source-file filing. With analysis off, nothing
-        # runs it.
-        if not db.auto_analysis.is_idle() and db.auto_analysis.enabled:
-            db.auto_analysis.wait()
-            self._hooks.sweep()
-        self._hooks.hook()
+        self._folder_hooks = hooks.FolderHooks(db, settings)
+        self._start_hooks = hooks.StartHooks(db, self._folder_hooks)
+        self._start_hooks.hook()
 
     def run(self, arg: int) -> bool:
         """Sweeps every function."""
-        self._hooks.sweep()
+        self._folder_hooks.sweep()
         return True
 
     def __del__(self) -> None:
-        self._hooks.unhook()
+        self._start_hooks.unhook()
+        self._folder_hooks.unhook()
 
 
 class NamespaceFolderPlugin(ida_idaapi.plugin_t):

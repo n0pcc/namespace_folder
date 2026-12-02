@@ -1,4 +1,4 @@
-"""Database hooks that keep function folders in step with function names."""
+"""Hooks that keep function folders in step with function names."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from typing import Optional
 
 from ida_domain import Database
 from ida_domain.hooks import DatabaseHooks
+from ida_domain.hooks import UIHooks
 import ida_funcs
 import ida_settings
 
@@ -63,3 +64,26 @@ class FolderHooks(DatabaseHooks):
         # The entry outlives `func_deleted`, so its folder empties only if the
         # function leaves it now, as if renamed to no name.
         self._place(pfn.start_ea, '', self._db.functions.get_name(pfn))
+
+
+class StartHooks(UIHooks):
+    """Sweeps a new or pending database once, then starts the folder hooks."""
+
+    def __init__(self, db: Database, folder_hooks: FolderHooks) -> None:
+        super().__init__()
+        self._db = db
+        self._folder_hooks = folder_hooks
+        # Read now: a plugin that starts later may wait the analysis out.
+        self._pending = not db.auto_analysis.is_idle()
+
+    def database_inited(
+        self, is_new_database: int, idc_script: Optional[str]
+    ) -> None:
+        # Sent after every plugin has started; the wait also covers the
+        # debug-info loader's source-file filing.
+        if is_new_database or self._pending:
+            if self._db.auto_analysis.enabled:
+                self._db.auto_analysis.wait()
+            self._folder_hooks.sweep()
+        self._folder_hooks.hook()
+        self.unhook()

@@ -4,8 +4,8 @@ Places every function in a folder of the Functions window named after its C++
 namespaces and classes, and keeps it there:
 
 - when a database opens with analysis pending, as a new one does, every
-  function is swept into its folder once the analysis is done, unless
-  analysis is off;
+  function is swept into its folder once the analysis is done, or at once
+  if analysis is off;
 - a renamed function moves to the folder of its new name;
 - a created function lands in its folder, and a deleted one leaves it;
 - a function whose start changes stays where IDA files it until the next

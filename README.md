@@ -10,10 +10,10 @@ plugin itself, the part that gets installed, is `plugin/`; see
 plugin/                      plugin root (ida-plugin.json, LICENSE copy); only this is installed
   namespace_folder_entry.py  entry point: loads the plugin on IDA 9.5+ only
   namespace_folder/
-    plugin.py                plugin_t and plugmod: first sweep, hook lifetime
+    plugin.py                plugin_t and plugmod: hook lifetime
     names.py                 folder paths from qualified names (no IDA)
     folders.py               dirtree placement and the whole-database sweep
-    hooks.py                 rename / create / delete hooks, live settings
+    hooks.py                 first sweep at open; rename / create / delete hooks, live settings
 tests/                       pytest suite (idalib), never installed
   resources/sample.cc        the test program, built as sample.elf and sample-debug.elf
 scripts/lint.sh              ruff + clang-format gate, shared by the git hook and CI
