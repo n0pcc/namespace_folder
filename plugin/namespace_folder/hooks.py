@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, override
 
 from ida_domain import Database
 from ida_domain.hooks import DatabaseHooks
@@ -14,7 +14,7 @@ from namespace_folder import folders
 
 
 class FolderHooks(DatabaseHooks):
-    """Places functions as they are renamed, created or deleted."""
+    """Hooks that place functions as they are renamed, created or deleted."""
 
     def __init__(
         self, db: Database, settings: ida_settings.PluginSettings
@@ -24,7 +24,7 @@ class FolderHooks(DatabaseHooks):
         self._settings = settings
 
     def _options(self) -> Optional[folders.Options]:
-        """The settings as they are now, None while disabled."""
+        """Returns the settings as they are now, None while disabled."""
         settings = self._settings
         if not settings.get_setting('enabled'):
             return None
@@ -51,15 +51,18 @@ class FolderHooks(DatabaseHooks):
         ):
             folders.refresh()
 
+    @override
     def renamed(
         self, ea: int, new_name: str, local_name: bool, old_name: str
     ) -> None:
         self._place(ea, new_name or '', old_name or '')
 
+    @override
     def func_added(self, pfn: ida_funcs.func_t) -> None:
         name = self._db.functions.get_name(pfn)
         self._place(pfn.start_ea, name, name)
 
+    @override
     def deleting_func(self, pfn: ida_funcs.func_t) -> None:
         # The entry outlives `func_deleted`, so its folder empties only if the
         # function leaves it now, as if renamed to no name.
@@ -67,7 +70,7 @@ class FolderHooks(DatabaseHooks):
 
 
 class StartHooks(UIHooks):
-    """Sweeps a new or pending database once, then starts the folder hooks."""
+    """Hooks that sweep a new or pending database and start the folder hooks."""
 
     def __init__(self, db: Database, folder_hooks: FolderHooks) -> None:
         super().__init__()
@@ -76,6 +79,7 @@ class StartHooks(UIHooks):
         # Read now: a plugin that starts later may wait the analysis out.
         self._pending = not db.auto_analysis.is_idle()
 
+    @override
     def database_inited(
         self, is_new_database: int, idc_script: Optional[str]
     ) -> None:

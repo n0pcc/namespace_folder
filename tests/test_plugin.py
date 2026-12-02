@@ -1,4 +1,4 @@
-"""End-to-end tests of the installed plugin, one child process per database.
+"""End-to-end tests of the installed plugin, one child process per open.
 
 The child's `IDAUSR` holds only this plugin and its settings, so IDA loads
 it through `ida-plugin.json` exactly as the plugin manager installs it.
@@ -72,7 +72,7 @@ with Database.open(path,
         set_max_depth('1')
         report['reconfigured'] = rename(
             db, '_ZNK12_GLOBAL__N_16Hidden4PeekEv', '_ZN3top5inner4PeekEv')
-        # Back at the root by hand: a sweep on reopen moves it again.
+        # Moved to the root by hand: only a sweep on reopen moves it back.
         source = location(db, '_ZNK5outer3BoxIiE3GetEv')[0]
         TREE.rename(source, '/' + source.rpartition('/')[2])
         if pending == 'pending':

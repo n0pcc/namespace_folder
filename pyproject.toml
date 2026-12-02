@@ -1,7 +1,7 @@
 [project]
 name = "namespace-folder"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
     "ida-domain>=0.6.0",
@@ -20,7 +20,7 @@ package = false
 
 [tool.ruff]
 line-length = 80
-target-version = "py311"
+target-version = "py312"
 
 # Black-style layout, which the Google Python Style Guide names.
 [tool.ruff.format]

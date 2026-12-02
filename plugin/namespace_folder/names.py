@@ -25,9 +25,9 @@ _FOLDER_SLASH = '\u2215'
 # "int `ns::f(void)'::`1'::dtor$2".
 _FUNCLET_TYPE = 'int '
 
-# An Itanium local entity's enclosing function, by its length-prefixed name;
-# behind the `.` IDA gives a PLT stub, the `_` that Mach-O and i386 COFF
-# prepend, and an adjustor thunk's call offsets.
+# An Itanium local entity's enclosing function, by its length-prefixed name,
+# after the optional `.` of an IDA PLT stub, the `_` that Mach-O and i386
+# COFF prepend, and an adjustor thunk's call offsets.
 _CALL_OFFSET = r'(?:hn?\d+_|vn?\d+_n?\d+_)'
 _ITANIUM_LOCAL = re.compile(
     rf'\.?_?_Z(?:Tc{_CALL_OFFSET}{_CALL_OFFSET}|T{_CALL_OFFSET})?Z+L?(\d+)'
@@ -46,7 +46,7 @@ _THUNK_PREFIXES = (
 
 
 def strip_thunk_prefix(name: str) -> str:
-    """`name` without one leading adjustor-thunk phrase."""
+    """Returns `name` without one leading adjustor-thunk phrase."""
     for prefix in _THUNK_PREFIXES:
         if name.startswith(prefix):
             return name[len(prefix) :]
@@ -117,14 +117,14 @@ def split_qualified_name(qualified: str) -> List[str]:
 
 
 def _ends_in_operator(buf: List[str]) -> bool:
-    """Whether `buf` ends in the `operator` keyword."""
+    """Returns whether `buf` ends in the `operator` keyword."""
     return ''.join(buf[-8:]) == 'operator' and (
         len(buf) == 8 or not (buf[-9].isalnum() or buf[-9] == '_')
     )
 
 
 def in_unscoped_function(mangled: str) -> bool:
-    """Whether Itanium name `mangled` is local to `main` or a C function.
+    """Returns whether Itanium `mangled` is local to `main` or a C function.
 
     Their names carry no parameter types; IDA demangles them as if the
     function were a namespace, as in "main::{lambda(int)#1}::operator()(int)".
@@ -136,7 +136,7 @@ def in_unscoped_function(mangled: str) -> bool:
 
 
 def _closing_quote(name: str) -> int:
-    """Where the `'` closing `name`'s leading backtick is, -1 without one."""
+    """Returns the index of the `'` closing `name`'s first backtick, or -1."""
     depth = 0
     for idx, ch in enumerate(name):
         depth += {'`': 1, "'": -1}.get(ch, 0)
@@ -146,15 +146,14 @@ def _closing_quote(name: str) -> int:
 
 
 def qualify(name: str) -> str:
-    """The spelling to fold a demangled or plain function name by."""
+    """Returns the spelling to fold a demangled or plain function name by."""
     name = strip_thunk_prefix(name)
     if name.startswith(_FUNCLET_TYPE + '`'):
         name = name[len(_FUNCLET_TYPE) :]
     while name.startswith('`') and not name.startswith(_ANONYMOUS_NAMESPACE):
-        # MSVC quotes a local entity's enclosing function, once per nesting
-        # level, as in "`ns::f(int)'::`1'::<lambda_0>::operator()(int)" or,
-        # from a PDB, "`w1::Make'::`1'::dtor$0": the entity folds by that
-        # function, whose scope is its own. Other quoted names, such as
+        # MSVC quotes a local entity's enclosing function once per nesting
+        # level, as in "`ns::f(int)'::`1'::<lambda_0>::operator()(int)"; the
+        # entity folds by that function's scope. Other quoted names, such as
         # "`dynamic initializer for 'ns::S ns::C::s''(void)", have no scope.
         end = _closing_quote(name)
         if not name.startswith("'::`", end):
@@ -169,7 +168,7 @@ def qualify(name: str) -> str:
 
 
 def _scope(qualified: str) -> List[str]:
-    """The folder names of `qualified`'s enclosing scopes, outermost first."""
+    """Returns the folder names of `qualified`'s scopes, outermost first."""
     return [
         component.replace('/', _FOLDER_SLASH)
         for component in split_qualified_name(qualified)[:-1]
@@ -177,7 +176,7 @@ def _scope(qualified: str) -> List[str]:
 
 
 def folder_path(qualified: str, max_depth: int) -> Optional[str]:
-    """The folder `qualified` belongs in, None without a namespace."""
+    """Returns the folder `qualified` belongs in, None without a namespace."""
     chain = _scope(qualified)[:max_depth]
     if not chain:
         return None
@@ -185,7 +184,7 @@ def folder_path(qualified: str, max_depth: int) -> Optional[str]:
 
 
 def is_namespace_folder(folder: str, qualified: str) -> bool:
-    """Whether `folder` is the path of a leading part of `qualified`'s scope."""
+    """Returns whether `folder` spells a leading part of `qualified`'s scope."""
     chain = _scope(qualified)
     parts = folder.strip('/').split('/')
     return folder != '/' and parts == chain[: len(parts)]

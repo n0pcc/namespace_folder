@@ -6,6 +6,8 @@ current values through it at every event.
 
 from __future__ import annotations
 
+from typing import override
+
 import ida_idaapi
 import ida_settings
 
@@ -26,8 +28,8 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
         self._start_hooks = hooks.StartHooks(db, self._folder_hooks)
         self._start_hooks.hook()
 
+    @override
     def run(self, arg: int) -> bool:
-        """Sweeps every function."""
         self._folder_hooks.sweep()
         return True
 
@@ -37,7 +39,7 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
 
 
 class NamespaceFolderPlugin(ida_idaapi.plugin_t):
-    """Places functions in folders named after their C++ scope."""
+    """Plugin that places functions in folders named after their C++ scope."""
 
     flags = ida_idaapi.PLUGIN_MULTI
     comment = 'Places functions in folders named after their C++ scope'
@@ -45,8 +47,8 @@ class NamespaceFolderPlugin(ida_idaapi.plugin_t):
     wanted_name = 'Namespace Folder'
     wanted_hotkey = ''
 
+    @override
     def init(self) -> NamespaceFolderPlugmod:
-        """Starts the plugin for the database being opened."""
         return NamespaceFolderPlugmod(
             ida_settings.get_current_plugin_settings()
         )

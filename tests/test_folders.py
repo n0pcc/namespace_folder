@@ -1,4 +1,4 @@
-"""Tests for the whole-database sweep in `namespace_folder.folders`."""
+"""Tests for `namespace_folder.folders` on the analyzed sample."""
 
 from __future__ import annotations
 

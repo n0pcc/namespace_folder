@@ -26,7 +26,7 @@ _IDAUSR = pytest.StashKey[Path]()
 
 
 def make_idausr(root: Path) -> Path:
-    """An IDA user directory holding only the active licence."""
+    """Returns `root` as an IDA user directory holding only the licence."""
     root.mkdir(parents=True, exist_ok=True)
     active = Path.home() / '.idapro'
     for source in [*active.glob('*.hexlic'), active / 'ida.reg']:
@@ -51,7 +51,7 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     scope='session', params=[SAMPLE, SAMPLE_DEBUG], ids=['plain', 'debug']
 )
 def sample(request: pytest.FixtureRequest) -> Path:
-    """Each build of the sample: without and with debug info."""
+    """Returns one build of the sample per run: plain, then with debug info."""
     return request.param
 
 
@@ -59,7 +59,7 @@ def sample(request: pytest.FixtureRequest) -> Path:
 def analyzed_idb(
     sample: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> Path:
-    """The sample, auto-analyzed once and saved."""
+    """Returns the sample's database, auto-analyzed once and saved."""
     from ida_domain import Database
     from ida_domain.database import IdaCommandOptions
 
@@ -76,7 +76,7 @@ def analyzed_idb(
 
 @pytest.fixture
 def db(analyzed_idb: Path, tmp_path: Path) -> Iterator[Database]:
-    """A private copy of the analyzed sample, discarded after the test."""
+    """Yields an open private copy of the analyzed sample, never saved."""
     from ida_domain import Database
 
     copy = tmp_path / analyzed_idb.name
@@ -87,7 +87,7 @@ def db(analyzed_idb: Path, tmp_path: Path) -> Iterator[Database]:
 
 @pytest.fixture
 def folder_of(db: Database) -> Callable[[str], str]:
-    """The folder of the function named `name`."""
+    """Returns a lookup from a function's name to the folder holding it."""
     from namespace_folder import folders
 
     def lookup(name: str) -> str:

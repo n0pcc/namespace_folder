@@ -1,4 +1,4 @@
-"""Tests for `namespace_folder.hooks`: folders follow renames and deletions."""
+"""Tests for `namespace_folder.hooks`: folders follow function changes."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _tree() -> ida_dirtree.dirtree_t:
 
 
 class _Settings:
-    """The `get_setting` of `ida_settings.PluginSettings`, over fixed values."""
+    """A `PluginSettings` stand-in over fixed values; `reads` counts reads."""
 
     def __init__(self, respect_user_folders: bool) -> None:
         self._values = {
@@ -54,13 +54,13 @@ def _hook(db: Database, respect_user_folders: bool) -> Iterator[None]:
 
 @pytest.fixture
 def hooked(db: Database) -> Iterator[None]:
-    """The swept sample with the folder hooks active."""
+    """Sweeps the sample and keeps the folder hooks active in the test."""
     yield from _hook(db, respect_user_folders=True)
 
 
 @pytest.fixture
 def hooked_without_respect(db: Database) -> Iterator[None]:
-    """`hooked`, moving functions out of user folders too."""
+    """Activates the hooks as `hooked` does, without respecting user folders."""
     yield from _hook(db, respect_user_folders=False)
 
 

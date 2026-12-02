@@ -31,14 +31,20 @@ _FOLDED_SEPARATOR = '\x1d'
 
 @dataclasses.dataclass(frozen=True)
 class Options:
-    """The placement settings of one sweep or event."""
+    """The placement settings of one sweep or event.
+
+    Attributes:
+        max_depth: The most scope levels a folder path takes.
+        respect_user_folders: Whether a function stays in a folder that
+            neither its name nor its debug info derives.
+    """
 
     max_depth: int
     respect_user_folders: bool
 
 
 def qualified_name(db: Database, name: str) -> str:
-    """The qualified spelling of function name `name`, '' for no name."""
+    """Returns the qualified spelling of function `name`, '' for no name."""
     if not name or names.in_unscoped_function(name):
         return ''
     # A fixed form: the database's short-name setting is the user's to change.
@@ -47,19 +53,20 @@ def qualified_name(db: Database, name: str) -> str:
 
 
 def _readable(demangled: str) -> str:
-    """`demangled` as IDA shows it, after the rules of its goodname.cfg.
+    """Returns `demangled` as IDA shows it, after its goodname.cfg rules.
 
     The rules shorten names such as `std::__cxx11::basic_string<char,...>` to
-    `std::string`. A type reference to the name is how they apply to a string
-    at no address.
+    `std::string`.
     """
+    # A type reference to the name is how the rules apply to a string at no
+    # address.
     reference = ida_typeinf.tinfo_t()
     reference.create_typedef(ida_typeinf.get_idati(), demangled)
     return reference.get_nice_type_name() or demangled
 
 
 def entry_folder(ea: int) -> Optional[str]:
-    """The folder holding the function at `ea`, None without one."""
+    """Returns the folder holding the function at `ea`, None without one."""
     # The field is `idx`, not `inode`: assigning `inode` leaves `idx` unset.
     entry = ida_dirtree.direntry_t()
     entry.idx = ea
@@ -72,7 +79,7 @@ def entry_folder(ea: int) -> Optional[str]:
 
 
 def _is_source_folder(folder: str, ea: int) -> bool:
-    """Whether `folder` is where the debug-info loader filed the function."""
+    """Returns whether the debug-info loader filed function `ea` in `folder`."""
     source = ida_lines.get_sourcefile_by_ea(ea)
     if not source:
         return False
@@ -82,6 +89,7 @@ def _is_source_folder(folder: str, ea: int) -> bool:
 
 
 def _ensure_folder(tree: ida_dirtree.dirtree_t, path: str) -> bool:
+    """Creates each missing folder of `path`; returns whether all exist."""
     current = ''
     for component in path.strip('/').split('/'):
         current += '/' + component

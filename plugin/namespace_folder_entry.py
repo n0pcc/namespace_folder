@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Tuple
+from typing import override, Tuple
 
 import ida_idaapi
 import ida_kernwin
@@ -19,7 +19,7 @@ def _kernel_version() -> Tuple[int, ...]:
 
 
 def _should_load() -> bool:
-    """Whether this IDA is new enough for the plugin."""
+    """Returns whether this IDA is new enough; warns when it is not."""
     if _kernel_version() < _MINIMUM_VERSION:
         logger.warning(
             'namespace_folder needs IDA 9.5 or newer, not %s',
@@ -34,13 +34,13 @@ if _should_load():
     from namespace_folder.plugin import NamespaceFolderPlugin
 
     def PLUGIN_ENTRY() -> ida_idaapi.plugin_t:  # noqa: N802
-        """IDA's plugin factory."""
+        """Returns the plugin."""
         return NamespaceFolderPlugin()
 
 else:
 
     class _UnsupportedPlugin(ida_idaapi.plugin_t):
-        """Stands in for the plugin on an IDA too old for it."""
+        """The plugin's stand-in on an IDA too old for it."""
 
         flags = ida_idaapi.PLUGIN_HIDE | ida_idaapi.PLUGIN_UNL
         wanted_name = 'Namespace Folder (disabled)'
@@ -48,11 +48,11 @@ else:
         help = ''
         wanted_hotkey = ''
 
+        @override
         def init(self) -> int:
-            """Skips loading."""
             return ida_idaapi.PLUGIN_SKIP
 
     # IDA logs a message for a plugin file without this factory.
     def PLUGIN_ENTRY() -> ida_idaapi.plugin_t:  # noqa: N802
-        """IDA's plugin factory."""
+        """Returns the stand-in that skips loading."""
         return _UnsupportedPlugin()
