@@ -16,9 +16,10 @@ namespaces and classes, and keeps it there:
 `outer::inner::Widget::Value()` lands in `/outer/inner` at the default depth.
 Names are read as IDA shows them, after the rules of its `goodname.cfg`, so
 `std::__cxx11::basic_string<char,…>::size()` lands in `/std/string`.
-Thunks fold by the function they adjust for, lambdas and local classes by
-their enclosing function's scope. A function whose name has no namespace is
-moved only out of a folder its old name derived, back to the root.
+Thunks and compiler clones fold by the function they derive from, lambdas and
+local classes by their enclosing function's scope. A function whose name has
+no namespace is moved only out of a folder its old name derived, back to the
+root.
 
 A changed setting applies from the next rename, creation or deletion. Run
 **Edit → Plugins → Namespace Folder** to sweep every function again under it.

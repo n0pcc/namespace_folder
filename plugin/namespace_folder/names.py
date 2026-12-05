@@ -8,9 +8,13 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
-# Consumed literally after an `operator` keyword inside template arguments:
-# their `<`/`>` are not template brackets and would unbalance angle-depth.
-_OPERATOR_SYMBOL_CHARS = frozenset('<>=!+-*/%^&|~,')
+# IDA writes an operator template's `<` straight after the symbol, as in
+# `ns::operator<<ns::X>`: `operator` takes along the longest symbol holding `<`
+# or `>` that IDA can follow with the next character.
+_TOKEN = re.compile(
+    r'::|[<>{}(]|\boperator\b'
+    r'(?:(?:<<=|>>=|<=>|->\*|<<|>>|<=|>=|->|<|>)(?=[<>(,]))?'
+)
 
 # IDA's PDB import spells the unnamed namespace as the first, its demangler as
 # the second; without the rewrite one class gets two folders.
@@ -30,24 +34,25 @@ _FUNCLET_TYPE = 'int '
 # COFF prepend, and an adjustor thunk's call offsets.
 _CALL_OFFSET = r'(?:hn?\d+_|vn?\d+_n?\d+_)'
 _ITANIUM_LOCAL = re.compile(
-    rf'\.?_?_Z(?:Tc{_CALL_OFFSET}{_CALL_OFFSET}|T{_CALL_OFFSET})?Z+L?(\d+)'
+    rf'\.?_?_Z(?:Tc{_CALL_OFFSET}{_CALL_OFFSET}|T{_CALL_OFFSET})?Z+(\d+)'
 )
 
-# Itanium phrases as IDA's demangler quotes them, then MSVC's; the
-# space-bearing MSVC prefix precedes its shorter form because stripping
-# returns on the first match.
-_THUNK_PREFIXES = (
+# Itanium phrases as IDA's demangler quotes them, the transaction clone's
+# closed by a backtick, then MSVC's; the space-bearing MSVC prefix precedes its
+# shorter form because stripping returns on the first match.
+_DERIVED_PREFIXES = (
     "`non-virtual thunk to'",
     "`virtual thunk to'",
     "`covariant return thunk to'",
+    '`transaction-clone for`',
     '[thunk]: ',
     '[thunk]:',
 )
 
 
-def strip_thunk_prefix(name: str) -> str:
-    """Returns `name` without one leading adjustor-thunk phrase."""
-    for prefix in _THUNK_PREFIXES:
+def strip_derived_prefix(name: str) -> str:
+    """Returns `name` without one leading thunk or transaction-clone phrase."""
+    for prefix in _DERIVED_PREFIXES:
         if name.startswith(prefix):
             return name[len(prefix) :]
     return name
@@ -61,66 +66,33 @@ def split_qualified_name(qualified: str) -> List[str]:
     template arguments included.
     """
     components: List[str] = []
+    start = 0
     angle_depth = 0
     brace_depth = 0
-    buf: List[str] = []
-    idx = 0
-    length = len(qualified)
-
-    while idx < length:
-        ch = qualified[idx]
-
-        if _ends_in_operator(buf) and not (ch.isalnum() or ch == '_'):
-            if angle_depth == 0 and brace_depth == 0:
-                buf.append(qualified[idx:])
+    pos = 0
+    while match := _TOKEN.search(qualified, pos):
+        token = match.group()
+        pos = match.end()
+        nested = angle_depth or brace_depth
+        if token.startswith('operator'):
+            if not nested:
                 break
-            if ch in _OPERATOR_SYMBOL_CHARS:
-                while idx < length and qualified[idx] in _OPERATOR_SYMBOL_CHARS:
-                    buf.append(qualified[idx])
-                    idx += 1
-                continue
-
-        if ch == '<':
+        elif token == '<':
             angle_depth += 1
-            buf.append(ch)
-        elif ch == '>':
-            if angle_depth > 0:
-                angle_depth -= 1
-            buf.append(ch)
-        elif ch == '{':
+        elif token == '>':
+            angle_depth -= 1
+        elif token == '{':
             brace_depth += 1
-            buf.append(ch)
-        elif ch == '}':
-            if brace_depth > 0:
-                brace_depth -= 1
-            buf.append(ch)
-        elif ch == '(' and angle_depth == 0 and brace_depth == 0:
-            break
-        elif (
-            ch == ':'
-            and angle_depth == 0
-            and brace_depth == 0
-            and idx + 1 < length
-            and qualified[idx + 1] == ':'
-        ):
-            components.append(''.join(buf))
-            buf = []
-            idx += 2
+        elif token == '}':
+            brace_depth -= 1
+        elif nested:
             continue
+        elif token == '(':
+            return components + [qualified[start : match.start()]]
         else:
-            buf.append(ch)
-
-        idx += 1
-
-    components.append(''.join(buf))
-    return components
-
-
-def _ends_in_operator(buf: List[str]) -> bool:
-    """Returns whether `buf` ends in the `operator` keyword."""
-    return ''.join(buf[-8:]) == 'operator' and (
-        len(buf) == 8 or not (buf[-9].isalnum() or buf[-9] == '_')
-    )
+            components.append(qualified[start : match.start()])
+            start = pos
+    return components + [qualified[start:]]
 
 
 def in_unscoped_function(mangled: str) -> bool:
@@ -147,7 +119,7 @@ def _closing_quote(name: str) -> int:
 
 def qualify(name: str) -> str:
     """Returns the spelling to fold a demangled or plain function name by."""
-    name = strip_thunk_prefix(name)
+    name = strip_derived_prefix(name)
     if name.startswith(_FUNCLET_TYPE + '`'):
         name = name[len(_FUNCLET_TYPE) :]
     while name.startswith('`') and not name.startswith(_ANONYMOUS_NAMESPACE):
@@ -187,4 +159,4 @@ def is_namespace_folder(folder: str, qualified: str) -> bool:
     """Returns whether `folder` spells a leading part of `qualified`'s scope."""
     chain = _scope(qualified)
     parts = folder.strip('/').split('/')
-    return folder != '/' and parts == chain[: len(parts)]
+    return parts == chain[: len(parts)]

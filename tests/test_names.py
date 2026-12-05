@@ -73,6 +73,99 @@ from namespace_folder import names
             'Holder<&(op::operator>>(op::X,op::X))>::Get(void)',
             ['Holder<&(op::operator>>(op::X,op::X))>', 'Get'],
         ),
+        # Operators inside template arguments: the symbol is the longest one
+        # holding `<` or `>` and followed by `<`, `>`, `(` or `,`.
+        (
+            'std::_Function_handler<int ()(int),'
+            'op::operator+<op::X>(op::X const&,int)::{lambda(int)#1}>'
+            '::_M_invoke(int)',
+            [
+                'std',
+                '_Function_handler<int ()(int),'
+                'op::operator+<op::X>(op::X const&,int)::{lambda(int)#1}>',
+                '_M_invoke',
+            ],
+        ),
+        (
+            'QArrayDataPointer<IGisProject::operator<<(QDataStream &)'
+            '::temp_item_data_t>::~QArrayDataPointer()',
+            [
+                'QArrayDataPointer<IGisProject::operator<<(QDataStream &)'
+                '::temp_item_data_t>',
+                '~QArrayDataPointer',
+            ],
+        ),
+        (
+            'Holder<&op::operator<<op::X>(op::X const &,op::X const &)>'
+            '::Get(int)',
+            [
+                'Holder<&op::operator<<op::X>(op::X const &,op::X const &)>',
+                'Get',
+            ],
+        ),
+        (
+            'Holder<&(u::operator<<-1>(u::X))>::Get(int)',
+            ['Holder<&(u::operator<<-1>(u::X))>', 'Get'],
+        ),
+        (
+            'Holder<&operator|<<lambda_0>>(int,<lambda_0>)>::Get(int)',
+            ['Holder<&operator|<<lambda_0>>(int,<lambda_0>)>', 'Get'],
+        ),
+        (
+            'w5::Holder2<&w5::operator<<w5::X>,&w5::operator<<<w5::X>>'
+            '::Get(int)',
+            [
+                'w5',
+                'Holder2<&w5::operator<<w5::X>,&w5::operator<<<w5::X>>',
+                'Get',
+            ],
+        ),
+        (
+            'lldb_private::repro::invoke<bool (lldb::SBBreakpoint::*)'
+            '(lldb::SBBreakpoint const&)>::method<&lldb::SBBreakpoint::'
+            'operator==>::record(lldb::SBBreakpoint*,'
+            'lldb::SBBreakpoint const&)',
+            [
+                'lldb_private',
+                'repro',
+                'invoke<bool (lldb::SBBreakpoint::*)'
+                '(lldb::SBBreakpoint const&)>',
+                'method<&lldb::SBBreakpoint::operator==>',
+                'record',
+            ],
+        ),
+        (
+            'q::Method<&q::X::operator->>::Record(int)',
+            ['q', 'Method<&q::X::operator->>', 'Record'],
+        ),
+        (
+            'q::Pair<&q::X::operator<,&q::X::operator>>::Get(int)',
+            ['q', 'Pair<&q::X::operator<,&q::X::operator>>', 'Get'],
+        ),
+        (
+            'q::Method<&q::X::operator<=>>::Record(int)',
+            ['q', 'Method<&q::X::operator<=>>', 'Record'],
+        ),
+        (
+            'q::Method<&q::X::operator<=>::Record(int)',
+            ['q', 'Method<&q::X::operator<=>', 'Record'],
+        ),
+        (
+            'q::Method<&q::X::operator>=>::Record(int)',
+            ['q', 'Method<&q::X::operator>=>', 'Record'],
+        ),
+        (
+            'q::Method<&q::X::operator<<=>::Record(int)',
+            ['q', 'Method<&q::X::operator<<=>', 'Record'],
+        ),
+        (
+            'q::Method<&q::X::operator>>=>::Record(int)',
+            ['q', 'Method<&q::X::operator>>=>', 'Record'],
+        ),
+        (
+            'q::Method<&q::X::operator->*>::Record(int)',
+            ['q', 'Method<&q::X::operator->*>', 'Record'],
+        ),
         (
             'ns::cooperator<other::T>::run(void)',
             ['ns', 'cooperator<other::T>', 'run'],
@@ -126,17 +219,21 @@ def test_folder_path(
         ("`non-virtual thunk to'ns::C::f(void)", 'ns::C::f(void)'),
         ("`virtual thunk to'ns::C::f(void)", 'ns::C::f(void)'),
         ("`covariant return thunk to'ns::C::Clone(void)", 'ns::C::Clone(void)'),
+        (
+            '`transaction-clone for`std::logic_error::what(void)',
+            'std::logic_error::what(void)',
+        ),
         ("[thunk]: C::`vcall'{8,{flat}}", "C::`vcall'{8,{flat}}"),
         ('[thunk]:ns::C::f', 'ns::C::f'),
         ('ns::C::f(void)', 'ns::C::f(void)'),
     ],
 )
-def test_strip_thunk_prefix(name: str, expected: str) -> None:
-    assert names.strip_thunk_prefix(name) == expected
+def test_strip_derived_prefix(name: str, expected: str) -> None:
+    assert names.strip_derived_prefix(name) == expected
 
 
-def test_strip_thunk_prefix_strips_one_prefix_only() -> None:
-    assert names.strip_thunk_prefix(
+def test_strip_derived_prefix_strips_one_prefix_only() -> None:
+    assert names.strip_derived_prefix(
         "`virtual thunk to'`virtual thunk to'ns::f"
     ) == ("`virtual thunk to'ns::f")
 

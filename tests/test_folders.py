@@ -134,6 +134,21 @@ def test_demangling_ignores_the_short_name_setting(db: Database) -> None:
     assert folders.qualified_name(db, '?f@C@ns@@QEAAXXZ') == 'ns::C::f(void)'
 
 
+@pytest.mark.parametrize(
+    ('name', 'expected'),
+    [
+        ('_ZN2ns1fEv.lto_priv.0', 'ns::f(void)'),
+        ('_ZN10._anon_102D1Ev.lto_priv.0', '._anon_102::~._anon_102()'),
+        ('?f@C@ns@@QEAAXXZ.llvm.123', 'ns::C::f(void)'),
+        ('_ZGTtNKSt11logic_error4whatEv', 'std::logic_error::what(void)'),
+    ],
+)
+def test_qualified_name_of_a_clone(
+    db: Database, name: str, expected: str
+) -> None:
+    assert folders.qualified_name(db, name) == expected
+
+
 def test_sweep_removes_an_emptied_source_folder(
     db: Database, sample: Path
 ) -> None:

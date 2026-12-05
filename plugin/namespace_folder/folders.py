@@ -49,6 +49,11 @@ def qualified_name(db: Database, name: str) -> str:
         return ''
     # A fixed form: the database's short-name setting is the user's to change.
     demangled = db.names.demangle_name(name, DemangleFlags.SHORT_FORM)
+    # IDA's demangler refuses some clone suffixes, as `.lto_priv.0`; the name
+    # before the suffix demangles, a cut at a `.` inside the name does not.
+    cut = 0
+    while not demangled and (cut := name.find('.', cut + 1)) > 0:
+        demangled = db.names.demangle_name(name[:cut], DemangleFlags.SHORT_FORM)
     return names.qualify(_readable(demangled) if demangled else name)
 
 
