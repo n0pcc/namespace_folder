@@ -5,7 +5,6 @@ from __future__ import annotations
 # Loads idalib, which provides the `ida_*` modules imported below.
 import ida_domain  # isort: skip  # noqa: F401
 
-from pathlib import Path
 from typing import Callable
 
 import ida_dirtree
@@ -13,7 +12,8 @@ from ida_domain import Database
 import ida_ida
 import pytest
 
-from conftest import SAMPLE_DEBUG
+from conftest import BOTH_BUILDS
+from conftest import DEBUG_BUILD_ONLY
 from namespace_folder import folders
 
 _DEFAULT = folders.Options(max_depth=2, respect_user_folders=True)
@@ -52,7 +52,6 @@ def _move(db: Database, name: str, folder: str) -> None:
         ('_ZTchn8_h8_N5outer6Circle5CloneEv', '/outer/Circle'),
         ('_ZNK12_GLOBAL__N_16Hidden4PeekEv', "/`anonymous namespace'/Hidden"),
         ('._ZSt9terminatev', '/std'),
-        # The debug build files it under its source path `.\./sample.cc`.
         ('_ZNSt9__cmp_cat8__unspecC2EPS0_', '/std/__cmp_cat'),
         # IDA's goodname.cfg spells `std::__cxx11::basic_string<char,...>` as
         # `std::string`.
@@ -95,6 +94,7 @@ def test_shallower_sweep_moves_up_and_prunes_the_emptied_folders(
     assert not _tree().isdir('/outer/inner')
 
 
+@BOTH_BUILDS
 def test_sweep_leaves_a_function_in_a_user_folder(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
@@ -103,6 +103,7 @@ def test_sweep_leaves_a_function_in_a_user_folder(
     assert folder_of(WIDGET_VALUE) == '/mine'
 
 
+@BOTH_BUILDS
 def test_sweep_takes_a_function_out_of_a_user_folder_when_told(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
@@ -121,6 +122,7 @@ def test_sweep_never_moves_a_function_without_a_namespace(
 
 
 @pytest.mark.parametrize('name', [TOP_LEVEL, MAIN, MAIN_LAMBDA])
+@DEBUG_BUILD_ONLY
 def test_sweep_leaves_a_name_without_a_namespace_where_analysis_put_it(
     db: Database, folder_of: Callable[[str], str], name: str
 ) -> None:
@@ -149,12 +151,10 @@ def test_qualified_name_of_a_clone(
     assert folders.qualified_name(db, name) == expected
 
 
-def test_sweep_removes_an_emptied_source_folder(
-    db: Database, sample: Path
-) -> None:
-    if sample != SAMPLE_DEBUG:
-        pytest.skip('only the debug build has source folders')
-    # The loader's folder for `.\./sample.cc`, whose functions are all in std.
+@DEBUG_BUILD_ONLY
+def test_sweep_removes_an_emptied_source_folder(db: Database) -> None:
+    # IDA 9.5 reads DWARF 5 file number N as file N-1. So the loader's folder
+    # for `.\./sample.cc` holds std functions only.
     assert _tree().isdir('/sample.cc')
     folders.sweep(db, _DEFAULT)
     assert not _tree().isdir('/sample.cc')

@@ -16,9 +16,9 @@ from typing import Any, Dict, List
 
 import pytest
 
+from conftest import BOTH_BUILDS
 from conftest import make_idausr
 from conftest import PLUGIN_ROOT
-from conftest import SAMPLE_DEBUG
 
 _CHILD = """
 import json
@@ -117,7 +117,7 @@ def _set_auto_run(idausr: Path, auto_run: bool) -> None:
 
 def _run(
     idausr: Path, mode: str, path: Path, extra: str = ''
-) -> Dict[str, str]:
+) -> Dict[str, str | bool]:
     done = subprocess.run(
         [
             sys.executable,
@@ -125,7 +125,7 @@ def _run(
             _CHILD,
             mode,
             str(path),
-            extra or 'none',
+            extra,
         ],
         env={**os.environ, 'IDAUSR': str(idausr)},
         capture_output=True,
@@ -235,21 +235,19 @@ def PLUGIN_ENTRY():
     return WaitingPlugin()
 """
 
-# IDA's DWARF plugin files the functions that the child renames in this folder.
-_DWARF_FOLDER = '/usr\x1dinclude\x1dc++\x1d11/bits/char_traits.h'
-
 
 def _analyze(
     sample: Path,
     tmp_path: Path,
     settings: Dict[str, Any],
     extra: str = '',
-) -> Dict[str, str]:
+) -> Dict[str, str | bool]:
     binary = tmp_path / sample.name
     shutil.copy2(sample, binary)
     return _run(_idausr(tmp_path, settings), 'analyze', binary, extra)
 
 
+@BOTH_BUILDS
 def test_plugin_sweeps_after_analysis_and_follows_renames_and_settings(
     sample: Path, tmp_path: Path
 ) -> None:
@@ -323,11 +321,10 @@ def test_a_new_database_without_analysis_is_swept_unanalyzed(
 def test_a_new_database_is_left_alone_by_default(
     sample: Path, tmp_path: Path
 ) -> None:
-    unplaced = _DWARF_FOLDER if sample == SAMPLE_DEBUG else '/'
     assert _analyze(sample, tmp_path, {}) == {
-        'analyzed': unplaced,
-        'renamed': unplaced,
-        'reconfigured': unplaced,
+        'analyzed': '/',
+        'renamed': '/',
+        'reconfigured': '/',
     }
 
 
@@ -351,10 +348,9 @@ def test_a_database_switched_off_stays_off_on_reopen(
 ) -> None:
     _analyze(sample, tmp_path, {'auto_run': True}, extra)
     idb = tmp_path / (sample.name + '.i64')
-    unplaced = _DWARF_FOLDER if sample == SAMPLE_DEBUG else '/'
     assert _run(tmp_path / 'idausr', 'reopen', idb) == {
         'kept': '/',
-        'renamed': unplaced,
+        'renamed': '/',
     }
 
 
@@ -378,5 +374,4 @@ def test_a_closed_database_leaves_nothing_behind_in_the_next(
     marker = next(
         line for line in done.stdout.splitlines() if line.startswith('@@')
     )
-    unplaced = _DWARF_FOLDER if sample == SAMPLE_DEBUG else '/'
-    assert json.loads(marker[2:]) == ['/top', unplaced, '/other']
+    assert json.loads(marker[2:]) == ['/top', '/', '/other']

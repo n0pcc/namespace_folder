@@ -1,4 +1,5 @@
-// Every function-name shape the folder derivation reads, in one program.
+// This program holds the g++ function-name shapes that the folder derivation
+// reads.
 #include <compare>
 #include <cstdio>
 #include <exception>

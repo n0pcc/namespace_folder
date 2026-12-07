@@ -24,6 +24,15 @@ PLUGIN_ROOT = Path(__file__).parents[1] / 'plugin'
 
 _IDAUSR = pytest.StashKey[Path]()
 
+# IDA's debug-info loader files functions in source-file folders when the
+# analysis ends.
+DEBUG_BUILD_ONLY = pytest.mark.parametrize(
+    'sample', [SAMPLE_DEBUG], ids=['debug'], indirect=True
+)
+BOTH_BUILDS = pytest.mark.parametrize(
+    'sample', [SAMPLE, SAMPLE_DEBUG], ids=['plain', 'debug'], indirect=True
+)
+
 
 def make_idausr(root: Path) -> Path:
     """Returns `root` as an IDA user directory holding only the licence."""
@@ -47,11 +56,9 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     shutil.rmtree(config.stash[_IDAUSR], ignore_errors=True)
 
 
-@pytest.fixture(
-    scope='session', params=[SAMPLE, SAMPLE_DEBUG], ids=['plain', 'debug']
-)
+@pytest.fixture(scope='session', params=[pytest.param(SAMPLE, id='plain')])
 def sample(request: pytest.FixtureRequest) -> Path:
-    """Returns one build of the sample per run: plain, then with debug info."""
+    """Returns the plain build, or the build a build mark selects."""
     return request.param
 
 

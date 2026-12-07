@@ -6,14 +6,13 @@ from __future__ import annotations
 import ida_domain  # isort: skip  # noqa: F401
 
 import logging
-from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import ida_dirtree
 from ida_domain import Database
 import pytest
 
-from conftest import SAMPLE_DEBUG
+from conftest import DEBUG_BUILD_ONLY
 from namespace_folder import folders
 from namespace_folder import hooks_folder
 
@@ -197,12 +196,11 @@ def test_a_data_rename_reads_no_settings(db: Database) -> None:
     assert settings.reads == 0
 
 
+@DEBUG_BUILD_ONLY
 @pytest.mark.usefixtures('hooked')
 def test_rename_out_of_a_nested_source_folder_removes_its_parent(
-    db: Database, sample: Path, folder_of: Callable[[str], str]
+    db: Database, folder_of: Callable[[str], str]
 ) -> None:
-    if sample != SAMPLE_DEBUG:
-        pytest.skip('only the debug build has source folders')
     # The loader nests a path prefix that several source files share. Spell
     # TopLevel's source folder that way, as `/usr` holding the rest.
     source = folder_of(TOP_LEVEL)
