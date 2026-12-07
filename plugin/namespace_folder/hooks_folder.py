@@ -51,6 +51,7 @@ class FolderHooks(DatabaseHooks):
     def renamed(
         self, ea: int, new_name: str, local_name: bool, old_name: str
     ) -> None:
+        # IDA passes None for an empty name.
         self._place(ea, new_name or '', old_name or '')
 
     @override

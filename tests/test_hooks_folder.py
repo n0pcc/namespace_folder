@@ -29,7 +29,10 @@ def _tree() -> ida_dirtree.dirtree_t:
 
 
 class _Settings:
-    """A `PluginSettings` stand-in over fixed values; `reads` counts reads."""
+    """A `PluginSettings` stand-in over fixed values.
+
+    `reads` counts the calls to `get_setting`.
+    """
 
     def __init__(self, respect_user_folders: bool) -> None:
         self._values = {
@@ -200,7 +203,7 @@ def test_rename_out_of_a_nested_source_folder_removes_its_parent(
 ) -> None:
     if sample != SAMPLE_DEBUG:
         pytest.skip('only the debug build has source folders')
-    # The loader nests a path prefix that several source files share; spell
+    # The loader nests a path prefix that several source files share. Spell
     # TopLevel's source folder that way, as `/usr` holding the rest.
     source = folder_of(TOP_LEVEL)
     first, _, rest = source[1:].partition('\x1d')

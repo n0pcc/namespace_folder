@@ -1,9 +1,11 @@
 """Function placement in the namespace folders of IDA's function dirtree.
 
 The plugin moves a function out of a folder, and removes the folder once it
-is empty, in two cases only: the folder's path is a leading part of the
-function's namespace, as `/outer` is for `outer::inner::f`, or IDA's
-debug-info loader made the folder for the function's source file.
+is empty, only in two cases:
+
+- The folder's path is a leading part of the function's namespace, as
+  `/outer` is for `outer::inner::f`.
+- IDA's debug-info loader made the folder for the function's source file.
 """
 
 from __future__ import annotations
@@ -44,13 +46,16 @@ class Options:
 
 
 def qualified_name(db: Database, name: str) -> str:
-    """Returns the qualified spelling of function `name`, '' for no name."""
+    """Returns the qualified spelling of function `name`.
+
+    Returns '' if the name has no qualified spelling.
+    """
     if not name or names.in_unscoped_function(name):
         return ''
     # A fixed form: the database's short-name setting is the user's to change.
     demangled = db.names.demangle_name(name, DemangleFlags.SHORT_FORM)
-    # IDA's demangler refuses some clone suffixes, as `.lto_priv.0`; the name
-    # before the suffix demangles, a cut at a `.` inside the name does not.
+    # IDA's demangler refuses some clone suffixes, as `.lto_priv.0`. The name
+    # before the suffix demangles, but a cut at a `.` inside the name does not.
     cut = 0
     while not demangled and (cut := name.find('.', cut + 1)) > 0:
         demangled = db.names.demangle_name(name[:cut], DemangleFlags.SHORT_FORM)
@@ -71,7 +76,10 @@ def _readable(demangled: str) -> str:
 
 
 def entry_folder(ea: int) -> Optional[str]:
-    """Returns the folder holding the function at `ea`, None without one."""
+    """Returns the folder holding the function at `ea`.
+
+    Returns None if no folder holds the function.
+    """
     # The field is `idx`, not `inode`: assigning `inode` leaves `idx` unset.
     entry = ida_dirtree.direntry_t()
     entry.idx = ea
@@ -94,7 +102,7 @@ def _is_source_folder(folder: str, ea: int) -> bool:
 
 
 def _ensure_folder(tree: ida_dirtree.dirtree_t, path: str) -> bool:
-    """Creates each missing folder of `path`; returns whether all exist."""
+    """Creates each missing folder of `path`. Returns whether all exist."""
     current = ''
     for component in path.strip('/').split('/'):
         current += '/' + component
@@ -115,7 +123,10 @@ def _ensure_folder(tree: ida_dirtree.dirtree_t, path: str) -> bool:
 def _move(
     tree: ida_dirtree.dirtree_t, ea: int, source: str, target: str
 ) -> int:
-    """Moves the entry of `ea` from folder `source` to `target`; a dterr_t."""
+    """Moves the entry of `ea` from folder `source` to `target`.
+
+    Returns a dterr_t.
+    """
     # By inode: a path cannot name an entry whose name holds a `/`.
     cwd = tree.getcwd()
     tree.chdir(source)
@@ -209,7 +220,7 @@ def refresh() -> None:
 
 
 def sweep(db: Database, options: Options) -> int:
-    """Places every function in its namespace folder; returns how many moved."""
+    """Places every function in its namespace folder. Returns how many moved."""
     moved = 0
     for func in db.functions.get_all():
         name = db.functions.get_name(func)

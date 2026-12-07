@@ -1,4 +1,4 @@
-"""Tests for `namespace_folder.names`; no IDA needed."""
+"""Tests for `namespace_folder.names`. They need no IDA."""
 
 from __future__ import annotations
 

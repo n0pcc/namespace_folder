@@ -194,8 +194,8 @@ for path, auto_run in zip(sys.argv[1::2], sys.argv[2::2]):
 print('@@' + json.dumps(folders))
 """
 
-# A plugin that waits the analysis out as it starts, and notes the analysis
-# end. IDA starts plugins in file-name order.
+# This plugin waits the analysis out as it starts and notes the analysis end.
+# IDA starts plugins in file-name order.
 _WAITING_PLUGIN = """
 import os
 from pathlib import Path
@@ -235,7 +235,7 @@ def PLUGIN_ENTRY():
     return WaitingPlugin()
 """
 
-# Where IDA's DWARF plugin files the functions the child renames.
+# IDA's DWARF plugin files the functions that the child renames in this folder.
 _DWARF_FOLDER = '/usr\x1dinclude\x1dc++\x1d11/bits/char_traits.h'
 
 

@@ -1,6 +1,6 @@
 """Folder paths derived from qualified C++ function names.
 
-Pure string functions, importable without IDA.
+The functions work on strings only and need no IDA.
 """
 
 from __future__ import annotations
@@ -9,15 +9,15 @@ import re
 from typing import List, Optional
 
 # IDA writes an operator template's `<` straight after the symbol, as in
-# `ns::operator<<ns::X>`: `operator` takes along the longest symbol holding `<`
-# or `>` that IDA can follow with the next character.
+# `ns::operator<<ns::X>`. So `operator` takes along the longest symbol holding
+# `<` or `>` that IDA can follow with the next character.
 _TOKEN = re.compile(
     r'::|[<>{}(]|\boperator\b'
     r'(?:(?:<<=|>>=|<=>|->\*|<<|>>|<=|>=|->|<|>)(?=[<>(,]))?'
 )
 
-# IDA's PDB import spells the unnamed namespace as the first, its demangler as
-# the second; without the rewrite one class gets two folders.
+# IDA's PDB import spells the unnamed namespace as the first name, and IDA's
+# demangler as the second. Without the rewrite, one class gets two folders.
 _ANONYMOUS_NAMESPACE_ALIAS = '_anonymous_namespace_'
 _ANONYMOUS_NAMESPACE = "`anonymous namespace'"
 
@@ -29,17 +29,19 @@ _FOLDER_SLASH = '\u2215'
 # "int `ns::f(void)'::`1'::dtor$2".
 _FUNCLET_TYPE = 'int '
 
-# An Itanium local entity's enclosing function, by its length-prefixed name,
-# after the optional `.` of an IDA PLT stub, the `_` that Mach-O and i386
-# COFF prepend, and an adjustor thunk's call offsets.
+# Matches the length-prefixed name of an Itanium local entity's enclosing
+# function. These optional parts come before the name:
+# - the `.` of an IDA PLT stub,
+# - the `_` that Mach-O and i386 COFF prepend,
+# - an adjustor thunk's call offsets.
 _CALL_OFFSET = r'(?:hn?\d+_|vn?\d+_n?\d+_)'
 _ITANIUM_LOCAL = re.compile(
     rf'\.?_?_Z(?:Tc{_CALL_OFFSET}{_CALL_OFFSET}|T{_CALL_OFFSET})?Z+(\d+)'
 )
 
-# Itanium phrases as IDA's demangler quotes them, the transaction clone's
-# closed by a backtick, then MSVC's; the space-bearing MSVC prefix precedes its
-# shorter form because stripping returns on the first match.
+# Itanium phrases come first, as IDA's demangler quotes them. A backtick closes
+# the transaction-clone phrase. MSVC's prefixes follow. The form with a space
+# comes before the shorter form, because the strip returns on the first match.
 _DERIVED_PREFIXES = (
     "`non-virtual thunk to'",
     "`virtual thunk to'",
@@ -98,8 +100,9 @@ def split_qualified_name(qualified: str) -> List[str]:
 def in_unscoped_function(mangled: str) -> bool:
     """Returns whether Itanium `mangled` is local to `main` or a C function.
 
-    Their names carry no parameter types; IDA demangles them as if the
-    function were a namespace, as in "main::{lambda(int)#1}::operator()(int)".
+    Such a function's name carries no parameter types. So IDA demangles the
+    function as if it were a namespace, as in
+    "main::{lambda(int)#1}::operator()(int)".
     """
     match = _ITANIUM_LOCAL.match(mangled)
     return bool(match) and mangled.startswith(
@@ -124,7 +127,7 @@ def qualify(name: str) -> str:
         name = name[len(_FUNCLET_TYPE) :]
     while name.startswith('`') and not name.startswith(_ANONYMOUS_NAMESPACE):
         # MSVC quotes a local entity's enclosing function once per nesting
-        # level, as in "`ns::f(int)'::`1'::<lambda_0>::operator()(int)"; the
+        # level, as in "`ns::f(int)'::`1'::<lambda_0>::operator()(int)". The
         # entity folds by that function's scope. Other quoted names, such as
         # "`dynamic initializer for 'ns::S ns::C::s''(void)", have no scope.
         end = _closing_quote(name)
@@ -148,7 +151,10 @@ def _scope(qualified: str) -> List[str]:
 
 
 def folder_path(qualified: str, max_depth: int) -> Optional[str]:
-    """Returns the folder `qualified` belongs in, None without a namespace."""
+    """Returns the folder `qualified` belongs in.
+
+    Returns None if `qualified` has no namespace.
+    """
     chain = _scope(qualified)[:max_depth]
     if not chain:
         return None

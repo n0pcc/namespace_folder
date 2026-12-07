@@ -19,7 +19,7 @@ def _kernel_version() -> Tuple[int, ...]:
 
 
 def _should_load() -> bool:
-    """Returns whether this IDA is new enough; warns when it is not."""
+    """Returns whether this IDA is new enough. Warns when it is not."""
     if _kernel_version() < _MINIMUM_VERSION:
         logger.warning(
             'namespace_folder needs IDA 9.5 or newer, not %s',

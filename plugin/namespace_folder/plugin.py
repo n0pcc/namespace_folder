@@ -43,8 +43,8 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
 
     def __init__(self, settings: ida_settings.PluginSettings) -> None:
         super().__init__()
-        # Imported here: under idalib, IDA loads the plugin while ida_domain
-        # itself is still being imported.
+        # Imported here: under idalib, IDA loads the plugin before the import of
+        # ida_domain ends.
         from ida_domain import Database
 
         from namespace_folder import hooks_folder

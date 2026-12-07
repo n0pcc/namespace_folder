@@ -53,10 +53,7 @@ def toggle(folder_hooks: hooks_folder.FolderHooks) -> None:
 
 
 class StartHooks(UIHooks):
-    """Hooks that start the folder hooks once the database is open.
-
-    Without a stored status, the folder hooks start only if `auto_run` is on.
-    """
+    """Hooks that start the folder hooks once the database is open."""
 
     def __init__(
         self,
