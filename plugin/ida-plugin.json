@@ -32,12 +32,12 @@
         ],
         "settings": [
             {
-                "key": "enabled",
+                "key": "auto_run",
                 "type": "boolean",
                 "required": false,
-                "default": true,
-                "name": "Enabled",
-                "documentation": "Enable function folders for namespaces and classes"
+                "default": false,
+                "name": "Auto Run",
+                "documentation": "Enable the plugin in a database that opens without a stored choice. A database switched on or off keeps its choice."
             },
             {
                 "key": "max_depth",

@@ -1,4 +1,4 @@
-"""Tests for `namespace_folder.hooks`: folders follow function changes."""
+"""Tests for `namespace_folder.hooks_folder`: folders follow functions."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import pytest
 
 from conftest import SAMPLE_DEBUG
 from namespace_folder import folders
-from namespace_folder import hooks
+from namespace_folder import hooks_folder
 
 PEEK = '_ZNK12_GLOBAL__N_16Hidden4PeekEv'
 PEEK_FOLDER = "/`anonymous namespace'/Hidden"
@@ -33,7 +33,6 @@ class _Settings:
 
     def __init__(self, respect_user_folders: bool) -> None:
         self._values = {
-            'enabled': True,
             'max_depth': '2',
             'respect_user_folders': respect_user_folders,
         }
@@ -45,7 +44,7 @@ class _Settings:
 
 
 def _hook(db: Database, respect_user_folders: bool) -> Iterator[None]:
-    folder_hooks = hooks.FolderHooks(db, _Settings(respect_user_folders))
+    folder_hooks = hooks_folder.FolderHooks(db, _Settings(respect_user_folders))
     folder_hooks.sweep()
     folder_hooks.hook()
     yield
@@ -185,7 +184,7 @@ def test_a_created_function_lands_in_its_folder(
 
 def test_a_data_rename_reads_no_settings(db: Database) -> None:
     settings = _Settings(respect_user_folders=True)
-    folder_hooks = hooks.FolderHooks(db, settings)
+    folder_hooks = hooks_folder.FolderHooks(db, settings)
     folder_hooks.hook()
     try:
         ea = next(ea for ea, name in db.names if name == '__abi_tag')
