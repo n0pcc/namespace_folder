@@ -138,6 +138,25 @@ def _move(
     return rc
 
 
+def remove_entry(db: Database, ea: int, name: str) -> None:
+    """Removes the entry of function `ea`, named `name`, from its folder.
+
+    Folders left empty go if `name` derives them or the debug-info loader
+    made them.
+    """
+    folder = entry_folder(ea)
+    from_source = _is_source_folder(folder, ea)
+    tree = ida_dirtree.get_std_dirtree(ida_dirtree.DIRTREE_FUNCS)
+    cwd = tree.getcwd()
+    tree.chdir(folder)
+    tree.unlink(ea)
+    tree.chdir(cwd)
+    if from_source:
+        _prune_source(folder)
+    else:
+        _prune(folder, qualified_name(db, name))
+
+
 def _prune(folder: str, qualified: str) -> None:
     """Removes the empty tail of `folder`'s path that `qualified` derives."""
     tree = ida_dirtree.get_std_dirtree(ida_dirtree.DIRTREE_FUNCS)

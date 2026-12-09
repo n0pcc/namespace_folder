@@ -14,9 +14,9 @@ namespaces and classes. While the plugin is on for a database:
 - A function whose start changes stays where IDA files it until the next
   sweep. If it is renamed or deleted before that, it leaves its old folder
   behind.
-- The plugin removes a folder when it moves the last function out. This
-  applies to the folders it derives and to the source-file folders of IDA's
-  debug-info loader.
+- The plugin removes a folder when it moves the last function out, or the
+  last function in it is deleted. This applies to the folders it derives and
+  to the source-file folders of IDA's debug-info loader.
 
 `outer::inner::Widget::Value()` lands in `/outer/inner` at the default depth.
 Names are read as IDA shows them, after the rules of its `goodname.cfg`, so
@@ -34,7 +34,7 @@ The menu **Extensions → Namespace Folder** holds two items:
 
 A function renamed while the plugin is off stays in its old folder unless
 `respect_user_folders` is off. A changed `max_depth` or `respect_user_folders`
-applies from the next rename, creation or deletion.
+applies from the next rename or creation.
 
 ## Settings
 

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import override
+from typing import override, Set
 
+import ida_dirtree
 from ida_domain import Database
 from ida_domain.hooks import DatabaseHooks
 import ida_funcs
@@ -21,6 +22,8 @@ class FolderHooks(DatabaseHooks):
         super().__init__()
         self._db = db
         self._settings = settings
+        # Created functions that no dirtree link followed yet.
+        self._unfiled: Set[int] = set()
 
     def _options(self) -> folders.Options:
         """Returns the settings as they are now."""
@@ -56,11 +59,25 @@ class FolderHooks(DatabaseHooks):
 
     @override
     def func_added(self, pfn: ida_funcs.func_t) -> None:
-        name = self._db.functions.get_name(pfn)
-        self._place(pfn.start_ea, name, name)
+        # IDA files a new function in the Functions tree after this event.
+        self._unfiled.add(pfn.start_ea)
+
+    @override
+    def dirtree_link(
+        self, tree: ida_dirtree.dirtree_t, path: str, link: bool
+    ) -> None:
+        filed = {
+            ea for ea in self._unfiled if folders.entry_folder(ea) is not None
+        }
+        self._unfiled -= filed
+        for ea in filed:
+            name = self._db.names.get_at(ea) or ''
+            self._place(ea, name, name)
 
     @override
     def deleting_func(self, pfn: ida_funcs.func_t) -> None:
-        # The entry outlives `func_deleted`, so its folder empties only if the
-        # function leaves it now, as if renamed to no name.
-        self._place(pfn.start_ea, '', self._db.functions.get_name(pfn))
+        # IDA keeps the entry until the tree is next read. A function created
+        # again at once then reuses it without a link, or gets a second one.
+        folders.remove_entry(
+            self._db, pfn.start_ea, self._db.functions.get_name(pfn)
+        )

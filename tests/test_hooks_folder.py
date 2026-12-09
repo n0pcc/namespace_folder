@@ -12,6 +12,7 @@ import ida_dirtree
 from ida_domain import Database
 import pytest
 
+from conftest import BOTH_BUILDS
 from conftest import DEBUG_BUILD_ONLY
 from namespace_folder import folders
 from namespace_folder import hooks_folder
@@ -25,6 +26,22 @@ OTHER_HOLDER_GET = '_ZNK5other6Holder3GetEv'
 
 def _tree() -> ida_dirtree.dirtree_t:
     return ida_dirtree.get_std_dirtree(ida_dirtree.DIRTREE_FUNCS)
+
+
+def _entry_count(ea: int, folder: str = '/') -> int:
+    """Returns how many entries of the Functions tree list function `ea`."""
+    tree = _tree()
+    count = 0
+    cursor = ida_dirtree.dirtree_iterator_t()
+    found = tree.findfirst(cursor, folder.rstrip('/') + '/*')
+    while found:
+        entry = tree.resolve_cursor(cursor.cursor)
+        if entry.isdir:
+            count += _entry_count(ea, tree.get_abspath(cursor.cursor))
+        elif entry.idx == ea:
+            count += 1
+        found = tree.findnext(cursor)
+    return count
 
 
 class _Settings:
@@ -45,22 +62,23 @@ class _Settings:
         return self._values[key]
 
 
-def _hook(db: Database, respect_user_folders: bool) -> Iterator[None]:
-    folder_hooks = hooks_folder.FolderHooks(db, _Settings(respect_user_folders))
+def _hook(db: Database, respect_user_folders: bool) -> Iterator[_Settings]:
+    settings = _Settings(respect_user_folders)
+    folder_hooks = hooks_folder.FolderHooks(db, settings)
     folder_hooks.sweep()
     folder_hooks.hook()
-    yield
+    yield settings
     folder_hooks.unhook()
 
 
 @pytest.fixture
-def hooked(db: Database) -> Iterator[None]:
+def hooked(db: Database) -> Iterator[_Settings]:
     """Sweeps the sample and keeps the folder hooks active in the test."""
     yield from _hook(db, respect_user_folders=True)
 
 
 @pytest.fixture
-def hooked_without_respect(db: Database) -> Iterator[None]:
+def hooked_without_respect(db: Database) -> Iterator[_Settings]:
     """Activates the hooks as `hooked` does, without respecting user folders."""
     yield from _hook(db, respect_user_folders=False)
 
@@ -175,13 +193,27 @@ def test_deleting_the_last_function_prunes_its_folders(db: Database) -> None:
 
 
 @pytest.mark.usefixtures('hooked')
-def test_a_created_function_lands_in_its_folder(
-    db: Database, folder_of: Callable[[str], str]
+def test_deleting_the_last_function_of_a_user_folder_keeps_it(
+    db: Database,
+) -> None:
+    _into_user_folder(db, WIDGET_VALUE)
+    assert db.functions.remove(db.functions.get_by_name(WIDGET_VALUE).start_ea)
+    assert _tree().isdir('/mine')
+
+
+@BOTH_BUILDS
+def test_a_function_re_created_at_once_is_listed_once_in_its_folder(
+    db: Database, folder_of: Callable[[str], str], hooked: _Settings
 ) -> None:
     ea = db.functions.get_by_name(PEEK).start_ea
+    reads = hooked.reads
     assert db.functions.remove(ea)
     assert db.functions.create(ea)
     assert folder_of(PEEK) == PEEK_FOLDER
+    assert _entry_count(ea) == 1
+    # The placement at IDA's link fetches both settings once. The deletion
+    # reads none.
+    assert hooked.reads - reads == 2
 
 
 def test_a_data_rename_reads_no_settings(db: Database) -> None:
@@ -196,11 +228,11 @@ def test_a_data_rename_reads_no_settings(db: Database) -> None:
     assert settings.reads == 0
 
 
-@DEBUG_BUILD_ONLY
-@pytest.mark.usefixtures('hooked')
-def test_rename_out_of_a_nested_source_folder_removes_its_parent(
-    db: Database, folder_of: Callable[[str], str]
-) -> None:
+def _into_nested_source_folder(folder_of: Callable[[str], str]) -> str:
+    """Moves TopLevel alone into a nested spelling of its source folder.
+
+    Returns the nesting's top folder.
+    """
     # The loader nests a path prefix that several source files share. Spell
     # TopLevel's source folder that way, as `/usr` holding the rest.
     source = folder_of(TOP_LEVEL)
@@ -213,6 +245,25 @@ def test_rename_out_of_a_nested_source_folder_removes_its_parent(
         tree.rename(f'{source}/{TOP_LEVEL}', f'{nested}/{TOP_LEVEL}')
         == ida_dirtree.DTE_OK
     )
+    return f'/{first}'
+
+
+@DEBUG_BUILD_ONLY
+@pytest.mark.usefixtures('hooked')
+def test_rename_out_of_a_nested_source_folder_removes_its_parent(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    top = _into_nested_source_folder(folder_of)
     _rename(db, TOP_LEVEL, '_ZN3top8TopLevelEi')
     assert folder_of('_ZN3top8TopLevelEi') == '/top'
-    assert not tree.isdir(f'/{first}')
+    assert not _tree().isdir(top)
+
+
+@DEBUG_BUILD_ONLY
+@pytest.mark.usefixtures('hooked')
+def test_deleting_the_last_function_of_a_source_folder_removes_it(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    top = _into_nested_source_folder(folder_of)
+    assert db.functions.remove(db.functions.get_by_name(TOP_LEVEL).start_ea)
+    assert not _tree().isdir(top)
