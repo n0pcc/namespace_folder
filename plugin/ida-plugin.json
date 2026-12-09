@@ -2,7 +2,7 @@
     "IDAMetadataDescriptorVersion": 1,
     "plugin": {
         "name": "namespace_folder",
-        "version": "0.2.0",
+        "version": "0.2.1",
         "entryPoint": "namespace_folder_entry.py",
         "description": "Places functions in folders named after their C++ namespaces and classes, and keeps them there as functions are renamed, created and deleted",
         "idaVersions": ">=9.5",
