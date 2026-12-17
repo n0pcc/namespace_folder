@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import override, Set
 
 import ida_dirtree
@@ -11,10 +12,17 @@ import ida_funcs
 import ida_settings
 
 from namespace_folder import folders
+from namespace_folder import names
+
+logger = logging.getLogger(__name__)
 
 
 class FolderHooks(DatabaseHooks):
-    """Hooks that place functions as they are renamed, created or deleted."""
+    """Database hooks for function placement and folder cleanup.
+
+    The hooks read the placement settings only at their initialization and at
+    each sweep.
+    """
 
     def __init__(
         self, db: Database, settings: ida_settings.PluginSettings
@@ -22,15 +30,24 @@ class FolderHooks(DatabaseHooks):
         super().__init__()
         self._db = db
         self._settings = settings
+        self._options = self._read_options()
         # Created functions that no dirtree link followed yet.
         self._unfiled: Set[int] = set()
 
-    def _options(self) -> folders.Options:
+    def _read_options(self) -> folders.Options:
         """Returns the settings as they are now."""
         settings = self._settings
+        try:
+            collections = names.parse_collections(
+                settings.get_setting('collections')
+            )
+        except ValueError as error:
+            logger.warning('namespace folders: no collections: %s', error)
+            collections = ()
         return folders.Options(
             max_depth=int(settings.get_setting('max_depth')),
             respect_user_folders=settings.get_setting('respect_user_folders'),
+            collections=collections,
         )
 
     def sweep(self) -> None:
@@ -39,15 +56,15 @@ class FolderHooks(DatabaseHooks):
         # when the analysis ends.
         if self._db.auto_analysis.enabled:
             self._db.auto_analysis.wait()
-        folders.sweep(self._db, self._options())
+        self._options = self._read_options()
+        folders.sweep(self._db, self._options)
 
     def _place(self, ea: int, name: str, previous_name: str) -> None:
-        # Data and label renames, and the old start of a function whose start
-        # moved, return before the costly settings read.
+        # IDA sends rename events for data, labels and old function starts.
         func = self._db.functions.get_at(ea)
         if func is None or func.start_ea != ea:
             return
-        if folders.place(self._db, self._options(), ea, name, previous_name):
+        if folders.place(self._db, self._options, ea, name, previous_name):
             folders.refresh()
 
     @override

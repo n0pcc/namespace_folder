@@ -5,8 +5,9 @@ The functions work on strings only and need no IDA.
 
 from __future__ import annotations
 
+import json
 import re
-from typing import List, Optional
+from typing import AbstractSet, List, NamedTuple, Optional, Sequence, Tuple
 
 # IDA writes an operator template's `<` straight after the symbol, as in
 # `ns::operator<<ns::X>`. So `operator` takes along the longest symbol holding
@@ -150,19 +151,98 @@ def _scope(qualified: str) -> List[str]:
     ]
 
 
-def folder_path(qualified: str, max_depth: int) -> Optional[str]:
-    """Returns the folder `qualified` belongs in.
+class Collection(NamedTuple):
+    """A collection folder name and a compiled regular expression.
 
-    Returns None if `qualified` has no namespace.
+    Attributes:
+        folder: The name of the collection folder.
+        pattern: A regular expression for the full name of a root namespace
+            folder.
+    """
+
+    folder: str
+    pattern: re.Pattern[str]
+
+
+def parse_collections(spec: str) -> Tuple[Collection, ...]:
+    """Parses a JSON object into collections in the order of its keys.
+
+    Args:
+        spec: JSON text that maps collection folder names to regular
+            expressions.
+
+    Raises:
+        ValueError: If `spec` is invalid JSON or does not encode an object
+            with string values. The function also raises this error for empty
+            folder names, the folder names `.` and `..`, folder names with
+            `/`, or invalid regular expressions.
+    """
+    table = json.loads(spec)
+    if not isinstance(table, dict) or not all(
+        isinstance(pattern, str) for pattern in table.values()
+    ):
+        raise ValueError(f'{spec!r} is not a JSON object of strings')
+    collections = []
+    for folder, pattern in table.items():
+        # IDA's dirtree reads `.` and `..` in a path as path aliases.
+        if not folder or '/' in folder or folder in ('.', '..'):
+            raise ValueError(f'{folder!r} is not a folder name')
+        try:
+            collections.append(Collection(folder, re.compile(pattern)))
+        except re.error as error:
+            raise ValueError(f'{pattern!r}: {error}') from error
+    return tuple(collections)
+
+
+def collection_folder(
+    qualified: str, collections: Sequence[Collection]
+) -> Optional[str]:
+    """Returns the collection folder name for `qualified`.
+
+    The first collection whose pattern matches the full name of the root
+    namespace folder gives the folder. Returns None if `qualified` has no
+    scopes or no collection matches.
+    """
+    chain = _scope(qualified)
+    if not chain:
+        return None
+    for collection in collections:
+        if collection.pattern.fullmatch(chain[0]):
+            return collection.folder
+    return None
+
+
+def folder_path(
+    qualified: str, max_depth: int, collection: Optional[str]
+) -> Optional[str]:
+    """Returns the absolute folder path for `qualified`.
+
+    The path contains at most `max_depth` namespace folders. If `collection`
+    is not None, the path starts with that folder. Returns None if
+    `qualified` has no scopes.
     """
     chain = _scope(qualified)[:max_depth]
     if not chain:
         return None
+    if collection is not None:
+        chain.insert(0, collection)
     return '/' + '/'.join(chain)
 
 
-def is_namespace_folder(folder: str, qualified: str) -> bool:
-    """Returns whether `folder` spells a leading part of `qualified`'s scope."""
+def is_namespace_folder(
+    folder: str, qualified: str, collection_folders: AbstractSet[str]
+) -> bool:
+    """Returns whether `folder` matches a prefix of the scopes in `qualified`.
+
+    A name from `collection_folders` can precede the namespace folders. The
+    path must contain at least one namespace folder.
+    """
     chain = _scope(qualified)
     parts = folder.strip('/').split('/')
-    return parts == chain[: len(parts)]
+    if parts == chain[: len(parts)]:
+        return True
+    return (
+        len(parts) > 1
+        and parts[0] in collection_folders
+        and parts[1:] == chain[: len(parts) - 1]
+    )

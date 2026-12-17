@@ -6,11 +6,12 @@ loads into the test process.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
 import tempfile
-from typing import Callable, Iterator, TYPE_CHECKING
+from typing import Any, Callable, Iterator, TYPE_CHECKING
 
 import pytest
 
@@ -18,20 +19,38 @@ if TYPE_CHECKING:
     from ida_domain import Database
 
 RESOURCES = Path(__file__).parent / 'resources'
-SAMPLE = RESOURCES / 'sample.elf'
-SAMPLE_DEBUG = RESOURCES / 'sample-debug.elf'
+SAMPLE_ITANIUM = RESOURCES / 'sample.elf'
+SAMPLE_ITANIUM_DEBUG = RESOURCES / 'sample-debug.elf'
+SAMPLE_MSVC_DEBUG = RESOURCES / 'sample-msvc.exe'
 PLUGIN_ROOT = Path(__file__).parents[1] / 'plugin'
 
 _IDAUSR = pytest.StashKey[Path]()
 
 # IDA's debug-info loader files functions in source-file folders when the
 # analysis ends.
-DEBUG_BUILD_ONLY = pytest.mark.parametrize(
-    'sample', [SAMPLE_DEBUG], ids=['debug'], indirect=True
+ITANIUM_DEBUG_BUILD_ONLY = pytest.mark.parametrize(
+    'sample', [SAMPLE_ITANIUM_DEBUG], ids=['itanium-debug'], indirect=True
 )
-BOTH_BUILDS = pytest.mark.parametrize(
-    'sample', [SAMPLE, SAMPLE_DEBUG], ids=['plain', 'debug'], indirect=True
+ITANIUM_BUILDS = pytest.mark.parametrize(
+    'sample',
+    [SAMPLE_ITANIUM, SAMPLE_ITANIUM_DEBUG],
+    ids=['itanium', 'itanium-debug'],
+    indirect=True,
 )
+# The MSVC sample links the runtime statically. Its PDB records Windows paths.
+MSVC_DEBUG_BUILD_ONLY = pytest.mark.parametrize(
+    'sample', [SAMPLE_MSVC_DEBUG], ids=['msvc-debug'], indirect=True
+)
+
+
+def default_setting(key: str) -> Any:
+    """Returns the default of setting `key` in the plugin's manifest."""
+    manifest = json.loads((PLUGIN_ROOT / 'ida-plugin.json').read_text())
+    return next(
+        setting['default']
+        for setting in manifest['plugin']['settings']
+        if setting['key'] == key
+    )
 
 
 def make_idausr(root: Path) -> Path:
@@ -56,9 +75,11 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     shutil.rmtree(config.stash[_IDAUSR], ignore_errors=True)
 
 
-@pytest.fixture(scope='session', params=[pytest.param(SAMPLE, id='plain')])
+@pytest.fixture(
+    scope='session', params=[pytest.param(SAMPLE_ITANIUM, id='itanium')]
+)
 def sample(request: pytest.FixtureRequest) -> Path:
-    """Returns the plain build, or the build a build mark selects."""
+    """Returns the plain Itanium build, or the build a build mark selects."""
     return request.param
 
 
@@ -72,6 +93,10 @@ def analyzed_idb(
 
     binary = tmp_path_factory.mktemp('analyzed') / sample.name
     shutil.copy2(sample, binary)
+    # IDA looks for the PDB beside the binary.
+    pdb = sample.with_suffix('.pdb')
+    if pdb.exists():
+        shutil.copy2(pdb, binary.parent)
     with Database.open(
         str(binary),
         IdaCommandOptions(auto_analysis=True, new_database=True),

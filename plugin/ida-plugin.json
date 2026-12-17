@@ -55,6 +55,14 @@
                 "default": true,
                 "name": "Respect User Folders",
                 "documentation": "Leave a function where it is when it sits in a folder that neither its name nor its debug info derives"
+            },
+            {
+                "key": "collections",
+                "type": "string",
+                "required": false,
+                "default": "{\"CRT\": \"__(?:acrt|crt|scrt)_.*|_LocaleUpdate|_expandlocale_locale_name_cache|__FrameHandler[34]|FH4|type_info|UnDecorator|DName|DNameNode|DNameStatusNode|pDNameNode|charNode|pcharNode|pairNode|Replicator|StringLiteral|_HeapManager\", \"Lambdas\": \"<lambda_[0-9a-f]{32}>\"}",
+                "name": "Collections",
+                "documentation": "A JSON object that maps a collection folder name to a regular expression. A namespace folder at the root goes into the first collection folder whose expression matches its whole name. The collection folder does not count toward Max Depth. The default gathers the namespaces of the static MSVC runtime in /CRT and the hashed MSVC lambdas in /Lambdas. A value that does not parse turns collections off, and so does {}."
             }
         ]
     }

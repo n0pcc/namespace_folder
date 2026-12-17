@@ -13,10 +13,10 @@ plugin/                      plugin root (ida-plugin.json, LICENSE copy); only t
     plugin.py                plugin_t and plugmod: menu actions
     names.py                 folder paths from qualified names (no IDA)
     folders.py               dirtree placement and the whole-database sweep
-    hooks_folder.py          rename / create / delete hooks, live settings
+    hooks_folder.py          rename / create / delete hooks, settings
     hooks_lifecycle.py       hooks status, toggle, start at open, follow undo
 tests/                       pytest suite (idalib), never installed
-  resources/sample.cc        the test program, built as sample.elf and sample-debug.elf
+  resources/sample.cc        test program source (build outputs beside it)
 scripts/lint.sh              ruff + clang-format gate, shared by the git hook and CI
 ```
 
@@ -53,8 +53,17 @@ g++ -std=c++20 -O0 -o sample.elf sample.cc
 g++ -std=c++20 -O0 -g -fdebug-prefix-map=$PWD=. -o sample-debug.elf sample.cc
 ```
 
+On Windows, run this command from `tests/resources` in an x64 MSVC developer
+command prompt.
+
+```bat
+cl /std:c++20 /EHsc /Od /Zi /Fesample-msvc.exe sample.cc /link /DEBUG:FULL
+```
+
 `sample.elf` and `sample-debug.elf` are committed, built with g++ 11.4 on
-x86-64 Linux. Update the expected folders in the tests after a rebuild.
+x86-64 Linux. `sample-msvc.exe` and `sample-msvc.pdb` are committed, built with
+cl 19.44 for x64 and its default static runtime. Update the expected folders
+in the tests after a rebuild.
 
 ## CI
 

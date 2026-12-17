@@ -10,19 +10,44 @@ from typing import Callable
 import ida_dirtree
 from ida_domain import Database
 import ida_ida
+import ida_netnode
 import pytest
 
-from conftest import BOTH_BUILDS
-from conftest import DEBUG_BUILD_ONLY
+from conftest import default_setting
+from conftest import ITANIUM_BUILDS
+from conftest import ITANIUM_DEBUG_BUILD_ONLY
+from conftest import MSVC_DEBUG_BUILD_ONLY
 from namespace_folder import folders
+from namespace_folder import names
 
-_DEFAULT = folders.Options(max_depth=2, respect_user_folders=True)
+_DEFAULT = folders.Options(
+    max_depth=2, respect_user_folders=True, collections=()
+)
+_DEFAULT_COLLECTIONS = folders.Options(
+    max_depth=2,
+    respect_user_folders=True,
+    collections=names.parse_collections(default_setting('collections')),
+)
+_LIB = folders.Options(
+    max_depth=2,
+    respect_user_folders=True,
+    collections=names.parse_collections('{"Lib": "outer"}'),
+)
+_ANONYMOUS_IN_LIB = folders.Options(
+    max_depth=2,
+    respect_user_folders=True,
+    collections=names.parse_collections('{"Lib": "`anonymous namespace\'"}'),
+)
 
 WIDGET_VALUE = '_ZNK5outer5inner4deep6Widget5ValueEv'
 WIDGET_LAMBDA = '_ZZNK5outer5inner4deep6Widget5ApplyEiENKUliE_clEi'
 MAIN_LAMBDA = '_ZZ4mainENKUliE_clEi'
 TOP_LEVEL = '_Z8TopLeveli'
 MAIN = 'main'
+PEEK = '_ZNK12_GLOBAL__N_16Hidden4PeekEv'
+MSVC_LAMBDA = '<lambda_01a7098693036236037e7cdb9bca3d73>::operator()'
+MSVC_STRTOX = '?multiply_64_32@__crt_strtox@@YA_K_KI@Z'
+MSVC_TWICE = '?Twice@outer@@YAHH@Z'
 
 
 def _tree() -> ida_dirtree.dirtree_t:
@@ -36,6 +61,13 @@ def _move(db: Database, name: str, folder: str) -> None:
     current = folders.entry_folder(db.functions.get_by_name(name).start_ea)
     source = f'{current.rstrip("/")}/{name}'
     assert tree.rename(source, f'{folder}/{name}') == ida_dirtree.DTE_OK
+
+
+def _delete(db: Database, name: str) -> None:
+    """Deletes function `name` with the folder cleanup of `deleting_func`."""
+    ea = db.functions.get_by_name(name).start_ea
+    folders.remove_entry(db, ea, name)
+    assert db.functions.remove(ea)
 
 
 @pytest.mark.parametrize(
@@ -75,7 +107,10 @@ def test_sweep_places_by_name(
 def test_sweep_folds_up_to_max_depth(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
-    folders.sweep(db, folders.Options(max_depth=9, respect_user_folders=True))
+    folders.sweep(
+        db,
+        folders.Options(max_depth=9, respect_user_folders=True, collections=()),
+    )
     assert folder_of(WIDGET_VALUE) == '/outer/inner/deep/Widget'
     assert folder_of(WIDGET_LAMBDA) == '/outer/inner/deep/Widget'
 
@@ -88,13 +123,19 @@ def test_sweep_twice_moves_nothing(db: Database) -> None:
 def test_shallower_sweep_moves_up_and_prunes_the_emptied_folders(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
-    folders.sweep(db, folders.Options(max_depth=9, respect_user_folders=True))
-    folders.sweep(db, folders.Options(max_depth=1, respect_user_folders=True))
+    folders.sweep(
+        db,
+        folders.Options(max_depth=9, respect_user_folders=True, collections=()),
+    )
+    folders.sweep(
+        db,
+        folders.Options(max_depth=1, respect_user_folders=True, collections=()),
+    )
     assert folder_of(WIDGET_VALUE) == '/outer'
     assert not _tree().isdir('/outer/inner')
 
 
-@BOTH_BUILDS
+@ITANIUM_BUILDS
 def test_sweep_leaves_a_function_in_a_user_folder(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
@@ -103,12 +144,17 @@ def test_sweep_leaves_a_function_in_a_user_folder(
     assert folder_of(WIDGET_VALUE) == '/mine'
 
 
-@BOTH_BUILDS
+@ITANIUM_BUILDS
 def test_sweep_takes_a_function_out_of_a_user_folder_when_told(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
     _move(db, WIDGET_VALUE, '/mine')
-    folders.sweep(db, folders.Options(max_depth=2, respect_user_folders=False))
+    folders.sweep(
+        db,
+        folders.Options(
+            max_depth=2, respect_user_folders=False, collections=()
+        ),
+    )
     assert folder_of(WIDGET_VALUE) == '/outer/inner'
     assert _tree().isdir('/mine')
 
@@ -117,12 +163,17 @@ def test_sweep_never_moves_a_function_without_a_namespace(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
     _move(db, MAIN, '/mine')
-    folders.sweep(db, folders.Options(max_depth=2, respect_user_folders=False))
+    folders.sweep(
+        db,
+        folders.Options(
+            max_depth=2, respect_user_folders=False, collections=()
+        ),
+    )
     assert folder_of(MAIN) == '/mine'
 
 
 @pytest.mark.parametrize('name', [TOP_LEVEL, MAIN, MAIN_LAMBDA])
-@DEBUG_BUILD_ONLY
+@ITANIUM_DEBUG_BUILD_ONLY
 def test_sweep_leaves_a_name_without_a_namespace_where_analysis_put_it(
     db: Database, folder_of: Callable[[str], str], name: str
 ) -> None:
@@ -151,10 +202,90 @@ def test_qualified_name_of_a_clone(
     assert folders.qualified_name(db, name) == expected
 
 
-@DEBUG_BUILD_ONLY
+@ITANIUM_DEBUG_BUILD_ONLY
 def test_sweep_removes_an_emptied_source_folder(db: Database) -> None:
     # IDA 9.5 reads DWARF 5 file number N as file N-1. So the loader's folder
     # for `.\./sample.cc` holds std functions only.
     assert _tree().isdir('/sample.cc')
     folders.sweep(db, _DEFAULT)
     assert not _tree().isdir('/sample.cc')
+
+
+def test_sweep_files_a_namespace_in_its_collection(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    folders.sweep(db, _LIB)
+    assert folder_of(WIDGET_VALUE) == '/Lib/outer/inner'
+    assert folders.sweep(db, _LIB) == 0
+
+
+def test_sweep_leaves_a_user_function_directly_in_a_collection_folder(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    _move(db, WIDGET_VALUE, '/Lib')
+    folders.sweep(db, _ANONYMOUS_IN_LIB)
+    assert folder_of(PEEK) == "/Lib/`anonymous namespace'/Hidden"
+    _delete(db, PEEK)
+    assert not _tree().isdir("/Lib/`anonymous namespace'")
+    folders.sweep(db, _ANONYMOUS_IN_LIB)
+    assert folder_of(WIDGET_VALUE) == '/Lib'
+
+
+@pytest.mark.parametrize(
+    'spec',
+    [default_setting('collections'), '{"outer": "boost"}'],
+    ids=['default', 'named-like-a-namespace'],
+)
+def test_sweep_stores_no_collection_that_matched_nothing(
+    db: Database, spec: str
+) -> None:
+    options = folders.Options(
+        max_depth=2,
+        respect_user_folders=True,
+        collections=names.parse_collections(spec),
+    )
+    folders.sweep(db, options)
+    assert not ida_netnode.netnode.exist(
+        '$ namespace_folder.collection_folders'
+    )
+
+
+@pytest.mark.parametrize(
+    ('name', 'folder'),
+    [
+        (MSVC_LAMBDA, '/Lambdas/<lambda_01a7098693036236037e7cdb9bca3d73>'),
+        (MSVC_STRTOX, '/CRT/__crt_strtox'),
+        (MSVC_TWICE, '/outer'),
+    ],
+)
+@MSVC_DEBUG_BUILD_ONLY
+def test_sweep_collects_the_msvc_runtime(
+    db: Database, folder_of: Callable[[str], str], name: str, folder: str
+) -> None:
+    folders.sweep(db, _DEFAULT_COLLECTIONS)
+    assert folder_of(name) == folder
+
+
+@MSVC_DEBUG_BUILD_ONLY
+def test_sweep_takes_a_function_out_of_a_windows_source_folder(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    # The linker records the object file by its absolute path on the build
+    # machine.
+    assert folder_of(MSVC_TWICE).endswith('\x1dsample.obj')
+    folders.sweep(db, _DEFAULT)
+    assert folder_of(MSVC_TWICE) == '/outer'
+
+
+@MSVC_DEBUG_BUILD_ONLY
+def test_sweep_without_the_collections_removes_their_folders(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    folders.sweep(db, _DEFAULT_COLLECTIONS)
+    folders.sweep(db, _DEFAULT)
+    assert folder_of(MSVC_LAMBDA) == (
+        '/<lambda_01a7098693036236037e7cdb9bca3d73>'
+    )
+    assert folder_of(MSVC_STRTOX) == '/__crt_strtox'
+    assert not _tree().isdir('/CRT')
+    assert not _tree().isdir('/Lambdas')

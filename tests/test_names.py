@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Set
 
 import pytest
 
+from conftest import default_setting
 from namespace_folder import names
+
+_DEFAULT_COLLECTIONS = names.parse_collections(default_setting('collections'))
 
 
 @pytest.mark.parametrize(
@@ -210,7 +213,7 @@ def test_split_qualified_name(qualified: str, expected: List[str]) -> None:
 def test_folder_path(
     qualified: str, max_depth: int, expected: Optional[str]
 ) -> None:
-    assert names.folder_path(qualified, max_depth) == expected
+    assert names.folder_path(qualified, max_depth, None) == expected
 
 
 @pytest.mark.parametrize(
@@ -241,7 +244,7 @@ def test_strip_derived_prefix_strips_one_prefix_only() -> None:
 def test_qualify_strips_the_thunk_prefix_before_folding() -> None:
     assert (
         names.folder_path(
-            names.qualify("`non-virtual thunk to'ns::C::f(void)"), 2
+            names.qualify("`non-virtual thunk to'ns::C::f(void)"), 2, None
         )
         == '/ns/C'
     )
@@ -287,7 +290,7 @@ def test_qualify_leaves_a_component_that_contains_the_alias() -> None:
 def test_qualify_folds_an_msvc_local_entity_by_its_enclosing_function(
     name: str, folder: Optional[str]
 ) -> None:
-    assert names.folder_path(names.qualify(name), 2) == folder
+    assert names.folder_path(names.qualify(name), 2, None) == folder
 
 
 @pytest.mark.parametrize(
@@ -336,7 +339,7 @@ def test_qualify_is_lossless_on_an_untouched_name() -> None:
 def test_is_namespace_folder(
     folder: str, qualified: str, expected: bool
 ) -> None:
-    assert names.is_namespace_folder(folder, qualified) == expected
+    assert names.is_namespace_folder(folder, qualified, set()) == expected
 
 
 @pytest.mark.parametrize(
@@ -353,4 +356,142 @@ def test_is_namespace_folder(
 def test_a_nested_msvc_local_entity_folds_by_the_outermost_function(
     name: str,
 ) -> None:
-    assert names.folder_path(names.qualify(name), 2) == '/ns'
+    assert names.folder_path(names.qualify(name), 2, None) == '/ns'
+
+
+def test_parse_collections_keeps_the_order() -> None:
+    collections = names.parse_collections('{"B": "b.*", "A": "a"}')
+    assert [collection.folder for collection in collections] == ['B', 'A']
+    assert collections[0].pattern.pattern == 'b.*'
+
+
+@pytest.mark.parametrize(
+    'spec',
+    [
+        'CRT',
+        '["CRT"]',
+        '{"CRT": 1}',
+        '{"": "a"}',
+        '{"a/b": "a"}',
+        '{".": "a"}',
+        '{"..": "a"}',
+        '{"CRT": "("}',
+    ],
+)
+def test_parse_collections_refuses(spec: str) -> None:
+    with pytest.raises(ValueError):
+        names.parse_collections(spec)
+
+
+@pytest.mark.parametrize(
+    ('qualified', 'spec', 'expected'),
+    [
+        ('a::b::f(void)', '{"L": "a"}', 'L'),
+        ('ab::f(void)', '{"L": "a"}', None),
+        ('ba::f(void)', '{"L": "a.*"}', None),
+        ('b::a::f(void)', '{"L": "a"}', None),
+        ('abc::f(void)', '{"A": "a.*", "B": "ab.*"}', 'A'),
+        ('abc::f(void)', '{"B": "ab.*", "A": "a.*"}', 'B'),
+        ('a::f(void)', '{}', None),
+        ('f(void)', '{"L": ".*"}', None),
+        (
+            'Holder<&(op::operator/(op::X,op::X))>::Get(void)',
+            '{"L": "Holder<.*\u2215.*"}',
+            'L',
+        ),
+    ],
+)
+def test_collection_folder(
+    qualified: str, spec: str, expected: Optional[str]
+) -> None:
+    collections = names.parse_collections(spec)
+    assert names.collection_folder(qualified, collections) == expected
+
+
+@pytest.mark.parametrize(
+    ('qualified', 'max_depth', 'expected'),
+    [
+        ('a::b::c::f(void)', 1, '/L/a'),
+        ('a::b::c::f(void)', 2, '/L/a/b'),
+        ('f(void)', 2, None),
+    ],
+)
+def test_folder_path_in_a_collection(
+    qualified: str, max_depth: int, expected: Optional[str]
+) -> None:
+    assert names.folder_path(qualified, max_depth, 'L') == expected
+
+
+@pytest.mark.parametrize(
+    ('qualified', 'expected'),
+    [
+        ('<lambda_01a7098693036236037e7cdb9bca3d73>::operator()', 'Lambdas'),
+        ('__crt_stdio_output::peek_va_arg<int>(char *)', 'CRT'),
+        (
+            '__acrt_stdio_char_traits<char>::'
+            'validate_stream_is_ansi_if_required(_iobuf * const)',
+            'CRT',
+        ),
+        ('__scrt_main_policy::set_app_type(void)', 'CRT'),
+        ('_LocaleUpdate::~_LocaleUpdate(void)', 'CRT'),
+        (
+            '_expandlocale_locale_name_cache::commit_locale_name('
+            'wchar_t const * const,unsigned __int64)',
+            'CRT',
+        ),
+        (
+            '__FrameHandler3::FrameUnwindToState(unsigned __int64 *,'
+            '_xDISPATCHER_CONTEXT *,_s_FuncInfo const *,int)',
+            'CRT',
+        ),
+        (
+            '__FrameHandler4::ExecutionInCatch('
+            '_xDISPATCHER_CONTEXT *,FH4::FuncInfo4 *)',
+            'CRT',
+        ),
+        ('FH4::UWMap4::begin(void)', 'CRT'),
+        ('type_info::raw_name(void)', 'CRT'),
+        ('UnDecorator::getDecoratedName(void)', 'CRT'),
+        ('DName::operator+=(DName const &)', 'CRT'),
+        ('DNameNode::DNameNode(void)', 'CRT'),
+        ('DNameStatusNode::getString(char *,char *)', 'CRT'),
+        ('pDNameNode::pDNameNode(DName *)', 'CRT'),
+        ('charNode::raw_length(void)', 'CRT'),
+        ('pcharNode::length(void)', 'CRT'),
+        ('pairNode::getString(char *,char *)', 'CRT'),
+        ('Replicator::Replicator(UnDecorator *)', 'CRT'),
+        ('StringLiteral::operator+(int)', 'CRT'),
+        ('_HeapManager::Destructor(void)', 'CRT'),
+        ('std::terminate(void)', None),
+        ("`anonymous namespace'::Hidden::Peek(void)", None),
+        ('__gnu_cxx::new_allocator<char>::allocate(ulong,void const*)', None),
+    ],
+)
+def test_the_default_collects_the_msvc_runtime(
+    qualified: str, expected: Optional[str]
+) -> None:
+    assert names.collection_folder(qualified, _DEFAULT_COLLECTIONS) == expected
+
+
+@pytest.mark.parametrize(
+    ('folder', 'qualified', 'collection_folders', 'expected'),
+    [
+        ('/L/a', 'a::b::f', {'L'}, True),
+        ('/L/a/b', 'a::b::f', {'L'}, True),
+        ('/L', 'a::b::f', {'L'}, False),
+        ('/L/b', 'a::b::f', {'L'}, False),
+        ('/L', 'f', {'L'}, False),
+        ('/L/a', 'a::b::f', set(), False),
+        ('/M/a', 'a::b::f', {'L'}, False),
+        ('/L', 'L::f', set(), True),
+        ('/L/L', 'L::f', {'L'}, True),
+        ('/a/L', 'a::b::f', {'L'}, False),
+    ],
+)
+def test_is_namespace_folder_after_a_collection(
+    folder: str, qualified: str, collection_folders: Set[str], expected: bool
+) -> None:
+    assert (
+        names.is_namespace_folder(folder, qualified, collection_folders)
+        == expected
+    )

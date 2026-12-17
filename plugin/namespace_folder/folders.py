@@ -3,9 +3,10 @@
 The plugin moves a function out of a folder, and removes the folder once it
 is empty, only in two cases:
 
-- The folder's path is a leading part of the function's namespace, as
-  `/outer` is for `outer::inner::f`.
-- IDA's debug-info loader made the folder for the function's source file.
+- A folder is a namespace folder of the function, as `/outer` is for
+  `outer::inner::f`. Its path can start with a collection folder whose name
+  the plugin records in the database, as in `/CRT/outer`.
+- A folder is the source-file folder of the function.
 """
 
 from __future__ import annotations
@@ -13,13 +14,14 @@ from __future__ import annotations
 import dataclasses
 import logging
 import posixpath
-from typing import Optional
+from typing import Optional, Set, Tuple
 
 import ida_dirtree
 from ida_domain import Database
 from ida_domain.names import DemangleFlags
 import ida_kernwin
 import ida_lines
+import ida_netnode
 import ida_typeinf
 
 from namespace_folder import names
@@ -30,19 +32,24 @@ logger = logging.getLogger(__name__)
 # path components inside one folder name.
 _FOLDED_SEPARATOR = '\x1d'
 
+# The database retains collection folder names after the settings change.
+_NETNODE_COLLECTION_FOLDERS = '$ namespace_folder.collection_folders'
+
 
 @dataclasses.dataclass(frozen=True)
 class Options:
-    """The placement settings of one sweep or event.
+    """The placement settings for a sweep or function event.
 
     Attributes:
-        max_depth: The most scope levels a folder path takes.
-        respect_user_folders: Whether a function stays in a folder that
-            neither its name nor its debug info derives.
+        max_depth: The maximum number of scope levels in a folder path.
+        respect_user_folders: Whether to keep functions in folders outside
+            their namespace and source paths.
+        collections: The collections in priority order.
     """
 
     max_depth: int
     respect_user_folders: bool
+    collections: Tuple[names.Collection, ...]
 
 
 def qualified_name(db: Database, name: str) -> str:
@@ -73,6 +80,19 @@ def _readable(demangled: str) -> str:
     reference = ida_typeinf.tinfo_t()
     reference.create_typedef(ida_typeinf.get_idati(), demangled)
     return reference.get_nice_type_name() or demangled
+
+
+def _collection_folders() -> Set[str]:
+    """Returns the collection folder names from the database's netnode."""
+    if not ida_netnode.netnode.exist(_NETNODE_COLLECTION_FOLDERS):
+        return set()
+    node = ida_netnode.netnode(_NETNODE_COLLECTION_FOLDERS)
+    stored = set()
+    key = node.hashfirst()
+    while key is not None:
+        stored.add(key)
+        key = node.hashnext(key)
+    return stored
 
 
 def entry_folder(ea: int) -> Optional[str]:
@@ -154,17 +174,21 @@ def remove_entry(db: Database, ea: int, name: str) -> None:
     if from_source:
         _prune_source(folder)
     else:
-        _prune(folder, qualified_name(db, name))
+        _prune(folder, qualified_name(db, name), _collection_folders())
 
 
-def _prune(folder: str, qualified: str) -> None:
+def _prune(folder: str, qualified: str, collection_folders: Set[str]) -> None:
     """Removes the empty tail of `folder`'s path that `qualified` derives."""
     tree = ida_dirtree.get_std_dirtree(ida_dirtree.DIRTREE_FUNCS)
-    while names.is_namespace_folder(folder, qualified):
+    while names.is_namespace_folder(folder, qualified, collection_folders):
         # rmdir refuses a folder that still holds entries.
         if tree.rmdir(folder) != ida_dirtree.DTE_OK:
             return
         folder = folder.rpartition('/')[0] or '/'
+        # No name derives a collection folder alone.
+        if folder[1:] in collection_folders:
+            tree.rmdir(folder)
+            return
 
 
 def _prune_source(folder: str) -> None:
@@ -196,8 +220,11 @@ def place(
     if current is None:
         return False
     previous = qualified_name(db, previous_name)
-    owned = names.is_namespace_folder(current, previous)
-    target = names.folder_path(qualified_name(db, name), options.max_depth)
+    collection_folders = _collection_folders()
+    owned = names.is_namespace_folder(current, previous, collection_folders)
+    qualified = qualified_name(db, name)
+    collection = names.collection_folder(qualified, options.collections)
+    target = names.folder_path(qualified, options.max_depth, collection)
     if target is None:
         # Only a folder the old name derived gives a function back to the root.
         if not owned:
@@ -219,6 +246,10 @@ def place(
     tree = ida_dirtree.get_std_dirtree(ida_dirtree.DIRTREE_FUNCS)
     if target != '/' and not _ensure_folder(tree, target):
         return False
+    if collection is not None and collection not in collection_folders:
+        ida_netnode.netnode(_NETNODE_COLLECTION_FOLDERS, 0, True).hashset_idx(
+            collection, 1
+        )
     rc = _move(tree, ea, current, target)
     if rc != ida_dirtree.DTE_OK:
         logger.warning(
@@ -226,7 +257,7 @@ def place(
         )
         return False
     if owned:
-        _prune(current, previous)
+        _prune(current, previous, collection_folders)
     elif from_source:
         _prune_source(current)
     return True

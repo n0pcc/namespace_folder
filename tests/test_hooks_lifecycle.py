@@ -31,6 +31,7 @@ class _Settings:
             'auto_run': False,
             'max_depth': '2',
             'respect_user_folders': True,
+            'collections': '{}',
         }[key]
 
 

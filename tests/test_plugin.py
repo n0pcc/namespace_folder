@@ -16,7 +16,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from conftest import BOTH_BUILDS
+from conftest import ITANIUM_BUILDS
 from conftest import make_idausr
 from conftest import PLUGIN_ROOT
 
@@ -247,14 +247,14 @@ def _analyze(
     return _run(_idausr(tmp_path, settings), 'analyze', binary, extra)
 
 
-@BOTH_BUILDS
-def test_plugin_sweeps_after_analysis_and_follows_renames_and_settings(
+@ITANIUM_BUILDS
+def test_plugin_sweeps_after_analysis_and_keeps_its_settings_until_a_sweep(
     sample: Path, tmp_path: Path
 ) -> None:
     assert _analyze(sample, tmp_path, {'auto_run': True, 'max_depth': '3'}) == {
         'analyzed': '/outer/inner/deep',
         'renamed': '/other/Widget',
-        'reconfigured': '/top',
+        'reconfigured': '/top/inner',
     }
 
 
