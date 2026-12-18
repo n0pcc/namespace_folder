@@ -1,6 +1,6 @@
 """Folder paths derived from qualified C++ function names.
 
-The functions work on strings only and need no IDA.
+The functions need no IDA.
 """
 
 from __future__ import annotations
@@ -142,7 +142,7 @@ def qualify(name: str) -> str:
     )
 
 
-def _scope(qualified: str) -> List[str]:
+def scope_of(qualified: str) -> List[str]:
     """Returns the folder names of `qualified`'s scopes, outermost first."""
     return [
         component.replace('/', _FOLDER_SLASH)
@@ -150,19 +150,17 @@ def _scope(qualified: str) -> List[str]:
     ]
 
 
-def folder_path(qualified: str, max_depth: int) -> Optional[str]:
-    """Returns the folder `qualified` belongs in.
+def folder_path(scope: List[str], max_depth: int) -> Optional[str]:
+    """Returns the folder path from up to `max_depth` outermost scope levels.
 
-    Returns None if `qualified` has no namespace.
+    Returns None if `scope` is empty.
     """
-    chain = _scope(qualified)[:max_depth]
-    if not chain:
+    if not scope:
         return None
-    return '/' + '/'.join(chain)
+    return '/' + '/'.join(scope[:max_depth])
 
 
-def is_namespace_folder(folder: str, qualified: str) -> bool:
-    """Returns whether `folder` spells a leading part of `qualified`'s scope."""
-    chain = _scope(qualified)
+def is_namespace_folder(folder: str, scope: List[str]) -> bool:
+    """Returns whether `folder` spells a leading part of `scope`."""
     parts = folder.strip('/').split('/')
-    return parts == chain[: len(parts)]
+    return parts == scope[: len(parts)]

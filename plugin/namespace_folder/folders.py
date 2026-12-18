@@ -13,7 +13,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import posixpath
-from typing import Optional
+from typing import List, Optional
 
 import ida_dirtree
 from ida_domain import Database
@@ -60,6 +60,10 @@ def qualified_name(db: Database, name: str) -> str:
     while not demangled and (cut := name.find('.', cut + 1)) > 0:
         demangled = db.names.demangle_name(name[:cut], DemangleFlags.SHORT_FORM)
     return names.qualify(_readable(demangled) if demangled else name)
+
+
+def _scope(db: Database, name: str) -> List[str]:
+    return names.scope_of(qualified_name(db, name))
 
 
 def _readable(demangled: str) -> str:
@@ -154,13 +158,13 @@ def remove_entry(db: Database, ea: int, name: str) -> None:
     if from_source:
         _prune_source(folder)
     else:
-        _prune(folder, qualified_name(db, name))
+        _prune(folder, _scope(db, name))
 
 
-def _prune(folder: str, qualified: str) -> None:
-    """Removes the empty tail of `folder`'s path that `qualified` derives."""
+def _prune(folder: str, scope: List[str]) -> None:
+    """Removes the empty tail of `folder`'s path that `scope` derives."""
     tree = ida_dirtree.get_std_dirtree(ida_dirtree.DIRTREE_FUNCS)
-    while names.is_namespace_folder(folder, qualified):
+    while names.is_namespace_folder(folder, scope):
         # rmdir refuses a folder that still holds entries.
         if tree.rmdir(folder) != ida_dirtree.DTE_OK:
             return
@@ -195,9 +199,10 @@ def place(
     current = entry_folder(ea)
     if current is None:
         return False
-    previous = qualified_name(db, previous_name)
-    owned = names.is_namespace_folder(current, previous)
-    target = names.folder_path(qualified_name(db, name), options.max_depth)
+    previous_scope = _scope(db, previous_name)
+    owned = names.is_namespace_folder(current, previous_scope)
+    scope = previous_scope if name == previous_name else _scope(db, name)
+    target = names.folder_path(scope, options.max_depth)
     if target is None:
         # Only a folder the old name derived gives a function back to the root.
         if not owned:
@@ -226,7 +231,7 @@ def place(
         )
         return False
     if owned:
-        _prune(current, previous)
+        _prune(current, previous_scope)
     elif from_source:
         _prune_source(current)
     return True

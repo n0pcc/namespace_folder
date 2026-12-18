@@ -210,7 +210,7 @@ def test_split_qualified_name(qualified: str, expected: List[str]) -> None:
 def test_folder_path(
     qualified: str, max_depth: int, expected: Optional[str]
 ) -> None:
-    assert names.folder_path(qualified, max_depth) == expected
+    assert names.folder_path(names.scope_of(qualified), max_depth) == expected
 
 
 @pytest.mark.parametrize(
@@ -241,7 +241,10 @@ def test_strip_derived_prefix_strips_one_prefix_only() -> None:
 def test_qualify_strips_the_thunk_prefix_before_folding() -> None:
     assert (
         names.folder_path(
-            names.qualify("`non-virtual thunk to'ns::C::f(void)"), 2
+            names.scope_of(
+                names.qualify("`non-virtual thunk to'ns::C::f(void)")
+            ),
+            2,
         )
         == '/ns/C'
     )
@@ -287,7 +290,7 @@ def test_qualify_leaves_a_component_that_contains_the_alias() -> None:
 def test_qualify_folds_an_msvc_local_entity_by_its_enclosing_function(
     name: str, folder: Optional[str]
 ) -> None:
-    assert names.folder_path(names.qualify(name), 2) == folder
+    assert names.folder_path(names.scope_of(names.qualify(name)), 2) == folder
 
 
 @pytest.mark.parametrize(
@@ -336,7 +339,9 @@ def test_qualify_is_lossless_on_an_untouched_name() -> None:
 def test_is_namespace_folder(
     folder: str, qualified: str, expected: bool
 ) -> None:
-    assert names.is_namespace_folder(folder, qualified) == expected
+    assert (
+        names.is_namespace_folder(folder, names.scope_of(qualified)) == expected
+    )
 
 
 @pytest.mark.parametrize(
@@ -353,4 +358,4 @@ def test_is_namespace_folder(
 def test_a_nested_msvc_local_entity_folds_by_the_outermost_function(
     name: str,
 ) -> None:
-    assert names.folder_path(names.qualify(name), 2) == '/ns'
+    assert names.folder_path(names.scope_of(names.qualify(name)), 2) == '/ns'
