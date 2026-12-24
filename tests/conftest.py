@@ -12,6 +12,8 @@ import shutil
 import tempfile
 from typing import Callable, Iterator, TYPE_CHECKING
 
+# Imported before idalib, which puts IDA's GUI-only PySide6 first in sys.path.
+import PySide6  # noqa: F401
 import pytest
 
 if TYPE_CHECKING:

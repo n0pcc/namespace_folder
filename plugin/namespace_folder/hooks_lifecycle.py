@@ -59,11 +59,11 @@ class StartHooks(UIHooks):
         self,
         db: Database,
         folder_hooks: hooks_folder.FolderHooks,
-        settings: ida_settings.PluginSettings,
+        plugin_settings: ida_settings.PluginSettings,
     ) -> None:
         super().__init__()
         self._folder_hooks = folder_hooks
-        self._settings = settings
+        self._plugin_settings = plugin_settings
         # Read the analysis state now. A plugin that starts later can wait until
         # the analysis ends.
         self._pending = not db.auto_analysis.is_idle()
@@ -75,7 +75,7 @@ class StartHooks(UIHooks):
         # IDA sends this event after all plugins start.
         persisted = _persisted_folder_hooks_status()
         if persisted or (
-            persisted is None and self._settings.get_setting('auto_run')
+            persisted is None and self._plugin_settings.get_setting('auto_run')
         ):
             switch_on(
                 self._folder_hooks, sweep=persisted is None or self._pending

@@ -10,7 +10,6 @@ is empty, only in two cases:
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import posixpath
 from typing import List, Optional
@@ -23,26 +22,13 @@ import ida_lines
 import ida_typeinf
 
 from namespace_folder import names
+from namespace_folder import settings_database
 
 logger = logging.getLogger(__name__)
 
 # The debug-info loader's folder path spells the source path, with this joining
 # path components inside one folder name.
 _FOLDED_SEPARATOR = '\x1d'
-
-
-@dataclasses.dataclass(frozen=True)
-class Options:
-    """The placement settings of one sweep or event.
-
-    Attributes:
-        max_depth: The most scope levels a folder path takes.
-        respect_user_folders: Whether a function stays in a folder that
-            neither its name nor its debug info derives.
-    """
-
-    max_depth: int
-    respect_user_folders: bool
 
 
 def qualified_name(db: Database, name: str) -> str:
@@ -181,13 +167,17 @@ def _prune_source(folder: str) -> None:
 
 
 def place(
-    db: Database, options: Options, ea: int, name: str, previous_name: str
+    db: Database,
+    settings: settings_database.Settings,
+    ea: int,
+    name: str,
+    previous_name: str,
 ) -> bool:
     """Moves the function at `ea` to the folder its `name` derives.
 
     Args:
         db: The database holding the function.
-        options: The placement settings.
+        settings: The placement settings.
         ea: The function's start address.
         name: The function's name.
         previous_name: The name the function's current folder derives from:
@@ -202,7 +192,7 @@ def place(
     previous_scope = _scope(db, previous_name)
     owned = names.is_namespace_folder(current, previous_scope)
     scope = previous_scope if name == previous_name else _scope(db, name)
-    target = names.folder_path(scope, options.max_depth)
+    target = names.folder_path(scope, settings.max_depth)
     if target is None:
         # Only a folder the old name derived gives a function back to the root.
         if not owned:
@@ -214,7 +204,7 @@ def place(
         current != '/' and not owned and _is_source_folder(current, ea)
     )
     if (
-        options.respect_user_folders
+        settings.respect_user_folders
         and current != '/'
         and not (owned or from_source)
     ):
@@ -243,12 +233,12 @@ def refresh() -> None:
     ida_kernwin.refresh_choosers()
 
 
-def sweep(db: Database, options: Options) -> int:
+def sweep(db: Database, settings: settings_database.Settings) -> int:
     """Places every function in its namespace folder. Returns how many moved."""
     moved = 0
     for func in db.functions.get_all():
         name = db.functions.get_name(func)
-        moved += place(db, options, func.start_ea, name, name)
+        moved += place(db, settings, func.start_ea, name, name)
     refresh()
     logger.info('namespace folders: moved %d functions', moved)
     return moved

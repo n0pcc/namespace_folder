@@ -23,7 +23,7 @@ TOP_LEVEL = '_Z8TopLeveli'
 _ENABLED_ACTION = 'namespace_folder:enabled'
 
 
-class _Settings:
+class _PluginSettings:
     """A `PluginSettings` stand-in with `auto_run` off."""
 
     def get_setting(self, key: str) -> Any:
@@ -47,7 +47,7 @@ def _park_at_root(db: Database, name: str) -> None:
 def test_toggle_sweeps_on_and_leaves_the_folders_off(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
-    folder_hooks = hooks_folder.FolderHooks(db, _Settings())
+    folder_hooks = hooks_folder.FolderHooks(db, _PluginSettings())
     assert hooks_lifecycle._persisted_folder_hooks_status() is None
     try:
         hooks_lifecycle.toggle(folder_hooks)
@@ -77,9 +77,9 @@ def test_a_reopen_switched_on_hooks_without_persisting_again(
     monkeypatch.setattr(
         ida_netnode.netnode, 'altset', lambda *args: writes.append(args)
     )
-    settings = _Settings()
-    folder_hooks = hooks_folder.FolderHooks(db, settings)
-    start_hooks = hooks_lifecycle.StartHooks(db, folder_hooks, settings)
+    plugin_settings = _PluginSettings()
+    folder_hooks = hooks_folder.FolderHooks(db, plugin_settings)
+    start_hooks = hooks_lifecycle.StartHooks(db, folder_hooks, plugin_settings)
     start_hooks.database_inited(0, None)
     try:
         assert folder_hooks.is_hooked
@@ -93,7 +93,7 @@ def test_undo_and_redo_of_each_switch_follow_the_stored_status(
     folder_of: Callable[[str], str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    folder_hooks = hooks_folder.FolderHooks(db, _Settings())
+    folder_hooks = hooks_folder.FolderHooks(db, _PluginSettings())
     undo_hooks = hooks_lifecycle.UndoHooks(folder_hooks)
     undo_hooks.hook()
 

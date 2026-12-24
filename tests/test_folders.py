@@ -15,8 +15,9 @@ import pytest
 from conftest import BOTH_BUILDS
 from conftest import DEBUG_BUILD_ONLY
 from namespace_folder import folders
+from namespace_folder import settings_database
 
-_DEFAULT = folders.Options(max_depth=2, respect_user_folders=True)
+_DEFAULT = settings_database.Settings(max_depth=2, respect_user_folders=True)
 
 WIDGET_VALUE = '_ZNK5outer5inner4deep6Widget5ValueEv'
 WIDGET_LAMBDA = '_ZZNK5outer5inner4deep6Widget5ApplyEiENKUliE_clEi'
@@ -75,7 +76,9 @@ def test_sweep_places_by_name(
 def test_sweep_folds_up_to_max_depth(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
-    folders.sweep(db, folders.Options(max_depth=9, respect_user_folders=True))
+    folders.sweep(
+        db, settings_database.Settings(max_depth=9, respect_user_folders=True)
+    )
     assert folder_of(WIDGET_VALUE) == '/outer/inner/deep/Widget'
     assert folder_of(WIDGET_LAMBDA) == '/outer/inner/deep/Widget'
 
@@ -88,8 +91,12 @@ def test_sweep_twice_moves_nothing(db: Database) -> None:
 def test_shallower_sweep_moves_up_and_prunes_the_emptied_folders(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
-    folders.sweep(db, folders.Options(max_depth=9, respect_user_folders=True))
-    folders.sweep(db, folders.Options(max_depth=1, respect_user_folders=True))
+    folders.sweep(
+        db, settings_database.Settings(max_depth=9, respect_user_folders=True)
+    )
+    folders.sweep(
+        db, settings_database.Settings(max_depth=1, respect_user_folders=True)
+    )
     assert folder_of(WIDGET_VALUE) == '/outer'
     assert not _tree().isdir('/outer/inner')
 
@@ -108,7 +115,9 @@ def test_sweep_takes_a_function_out_of_a_user_folder_when_told(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
     _move(db, WIDGET_VALUE, '/mine')
-    folders.sweep(db, folders.Options(max_depth=2, respect_user_folders=False))
+    folders.sweep(
+        db, settings_database.Settings(max_depth=2, respect_user_folders=False)
+    )
     assert folder_of(WIDGET_VALUE) == '/outer/inner'
     assert _tree().isdir('/mine')
 
@@ -117,7 +126,9 @@ def test_sweep_never_moves_a_function_without_a_namespace(
     db: Database, folder_of: Callable[[str], str]
 ) -> None:
     _move(db, MAIN, '/mine')
-    folders.sweep(db, folders.Options(max_depth=2, respect_user_folders=False))
+    folders.sweep(
+        db, settings_database.Settings(max_depth=2, respect_user_folders=False)
+    )
     assert folder_of(MAIN) == '/mine'
 
 

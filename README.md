@@ -13,7 +13,9 @@ plugin/                      plugin root (ida-plugin.json, LICENSE copy); only t
     plugin.py                plugin_t and plugmod: menu actions
     names.py                 folder paths from qualified names (no IDA)
     folders.py               dirtree placement and the whole-database sweep
-    hooks_folder.py          rename / create / delete hooks, live settings
+    settings_database.py     settings that each database stores
+    settings_editor.py       docked Qt editor for those settings
+    hooks_folder.py          rename / create / delete hooks
     hooks_lifecycle.py       hooks status, toggle, start at open, follow undo
 tests/                       pytest suite (idalib), never installed
   resources/sample.cc        the test program, built as sample.elf and sample-debug.elf

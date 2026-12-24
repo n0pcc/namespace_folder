@@ -37,7 +37,7 @@
                 "required": false,
                 "default": false,
                 "name": "Auto Run",
-                "documentation": "Enable the plugin in a database that opens without a stored choice. A database switched on or off keeps its choice."
+                "documentation": "Enable the plugin in a database that opens without a stored on/off choice."
             },
             {
                 "key": "max_depth",
@@ -45,7 +45,7 @@
                 "required": false,
                 "default": "2",
                 "name": "Max Depth",
-                "documentation": "Maximum depth of nested function folders. Must be a positive integer (1 or greater). Components beyond this depth stay embedded in the function name rather than becoming folders. There is no value for unlimited depth — pick a large number if you want every namespace component folded.",
+                "documentation": "Maximum number of nested folders, at least 1. Deeper scope stays in the function name.",
                 "validation_pattern": "^[1-9][0-9]*$"
             },
             {
@@ -54,7 +54,7 @@
                 "required": false,
                 "default": true,
                 "name": "Respect User Folders",
-                "documentation": "Leave a function where it is when it sits in a folder that neither its name nor its debug info derives"
+                "documentation": "Leave a function in its folder unless the folder comes from its name or its debug info."
             }
         ]
     }

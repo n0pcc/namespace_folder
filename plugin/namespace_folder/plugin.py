@@ -7,10 +7,12 @@ from typing import Callable, Optional, override
 import ida_idaapi
 import ida_kernwin
 import ida_settings
+import ida_undo
 
 _MENU = 'Extensions/Namespace Folder/'
 _ENABLED_ACTION = 'namespace_folder:enabled'
 _SWEEP_ACTION = 'namespace_folder:sweep'
+_SETTINGS_ACTION = 'namespace_folder:settings'
 
 
 class _MenuActionHandler(ida_kernwin.action_handler_t):
@@ -41,7 +43,7 @@ class _MenuActionHandler(ida_kernwin.action_handler_t):
 class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
     """The plugin's state for one open database."""
 
-    def __init__(self, settings: ida_settings.PluginSettings) -> None:
+    def __init__(self, plugin_settings: ida_settings.PluginSettings) -> None:
         super().__init__()
         # Imported here: under idalib, IDA loads the plugin before the import of
         # ida_domain ends.
@@ -49,16 +51,32 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
 
         from namespace_folder import hooks_folder
         from namespace_folder import hooks_lifecycle
+        from namespace_folder import settings_database
 
         db = Database.open()
-        folder_hooks = hooks_folder.FolderHooks(db, settings)
+        folder_hooks = hooks_folder.FolderHooks(db, plugin_settings)
         self._folder_hooks = folder_hooks
         self._start_hooks = hooks_lifecycle.StartHooks(
-            db, folder_hooks, settings
+            db, folder_hooks, plugin_settings
         )
         self._start_hooks.hook()
         self._undo_hooks = hooks_lifecycle.UndoHooks(folder_hooks)
         self._undo_hooks.hook()
+
+        def save_settings(settings: settings_database.Settings) -> None:
+            ida_undo.create_undo_point(_SETTINGS_ACTION, 'Save settings')
+            settings_database.store(settings)
+            folder_hooks.sweep()
+
+        def edit_settings() -> None:
+            # Imported here: idalib has no Qt.
+            from namespace_folder import settings_editor
+
+            settings_editor.show(
+                lambda: settings_database.read(plugin_settings),
+                lambda: settings_database.defaults(plugin_settings),
+                save_settings,
+            )
 
         for name, label, flags, handler in (
             (
@@ -71,6 +89,13 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
                 ),
             ),
             (_SWEEP_ACTION, 'Sweep', 0, _MenuActionHandler(folder_hooks.sweep)),
+            (
+                _SETTINGS_ACTION,
+                'Settings for this database',
+                # IDA discards the redo history at each new undo point.
+                ida_kernwin.ADF_NO_UNDO,
+                _MenuActionHandler(edit_settings),
+            ),
         ):
             ida_kernwin.register_action(
                 ida_kernwin.action_desc_t(
@@ -89,7 +114,7 @@ class NamespaceFolderPlugmod(ida_idaapi.plugmod_t):
         self._start_hooks.unhook()
         self._undo_hooks.unhook()
         self._folder_hooks.unhook()
-        for name in (_ENABLED_ACTION, _SWEEP_ACTION):
+        for name in (_ENABLED_ACTION, _SWEEP_ACTION, _SETTINGS_ACTION):
             ida_kernwin.unregister_action(name)
 
 

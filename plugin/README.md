@@ -26,15 +26,15 @@ local classes by their enclosing function's scope. A function whose name has
 no namespace is moved only out of a folder its old name derived, back to the
 root.
 
-The menu **Extensions → Namespace Folder** holds two items:
+The menu **Extensions → Namespace Folder** holds three items:
 
 - **Enabled for this database** turns the plugin on or off. The database
   stores the choice for its next open.
-- **Sweep** places every function again, for example after a setting change.
+- **Sweep** places every function again.
+- **Settings for this database** opens the settings editor for the database.
 
 A function renamed while the plugin is off stays in its old folder unless
-`respect_user_folders` is off. A changed `max_depth` or `respect_user_folders`
-applies from the next rename or creation.
+`respect_user_folders` is off.
 
 ## Settings
 
@@ -47,3 +47,7 @@ applies from the next rename or creation.
 ```sh
 hcli plugin config namespace_folder set max_depth 3
 ```
+
+A database uses these values of `max_depth` and `respect_user_folders` until
+its first sweep. The sweep stores them in the database. After that, only
+**Settings for this database** changes them there.

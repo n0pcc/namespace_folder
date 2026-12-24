@@ -248,13 +248,13 @@ def _analyze(
 
 
 @BOTH_BUILDS
-def test_plugin_sweeps_after_analysis_and_follows_renames_and_settings(
+def test_plugin_sweeps_after_analysis_and_keeps_the_settings_of_the_sweep(
     sample: Path, tmp_path: Path
 ) -> None:
     assert _analyze(sample, tmp_path, {'auto_run': True, 'max_depth': '3'}) == {
         'analyzed': '/outer/inner/deep',
         'renamed': '/other/Widget',
-        'reconfigured': '/top',
+        'reconfigured': '/top/inner',
     }
 
 
@@ -299,9 +299,9 @@ def test_reopened_database_with_pending_analysis_is_swept(
     # A later plugin that waits the analysis out must not cancel the sweep.
     plugins = tmp_path / 'idausr' / 'plugins'
     (plugins / 'zz_later.py').write_text(_WAITING_PLUGIN)
-    # The analysis run left max_depth at 1.
+    # The analysis run left max_depth at 1, after the first sweep stored 2.
     assert _run(tmp_path / 'idausr', 'reopen', idb) == {
-        'kept': '/outer',
+        'kept': '/outer/Box<int>',
         'renamed': '/top',
     }
 

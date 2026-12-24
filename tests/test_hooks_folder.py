@@ -10,12 +10,15 @@ from typing import Any, Callable, Iterator
 
 import ida_dirtree
 from ida_domain import Database
+import ida_netnode
+import ida_undo
 import pytest
 
 from conftest import BOTH_BUILDS
 from conftest import DEBUG_BUILD_ONLY
 from namespace_folder import folders
 from namespace_folder import hooks_folder
+from namespace_folder import settings_database
 
 PEEK = '_ZNK12_GLOBAL__N_16Hidden4PeekEv'
 PEEK_FOLDER = "/`anonymous namespace'/Hidden"
@@ -44,7 +47,7 @@ def _entry_count(ea: int, folder: str = '/') -> int:
     return count
 
 
-class _Settings:
+class _PluginSettings:
     """A `PluginSettings` stand-in over fixed values.
 
     `reads` counts the calls to `get_setting`.
@@ -62,23 +65,25 @@ class _Settings:
         return self._values[key]
 
 
-def _hook(db: Database, respect_user_folders: bool) -> Iterator[_Settings]:
-    settings = _Settings(respect_user_folders)
-    folder_hooks = hooks_folder.FolderHooks(db, settings)
+def _hook(
+    db: Database, respect_user_folders: bool
+) -> Iterator[_PluginSettings]:
+    plugin_settings = _PluginSettings(respect_user_folders)
+    folder_hooks = hooks_folder.FolderHooks(db, plugin_settings)
     folder_hooks.sweep()
     folder_hooks.hook()
-    yield settings
+    yield plugin_settings
     folder_hooks.unhook()
 
 
 @pytest.fixture
-def hooked(db: Database) -> Iterator[_Settings]:
+def hooked(db: Database) -> Iterator[_PluginSettings]:
     """Sweeps the sample and keeps the folder hooks active in the test."""
     yield from _hook(db, respect_user_folders=True)
 
 
 @pytest.fixture
-def hooked_without_respect(db: Database) -> Iterator[_Settings]:
+def hooked_without_respect(db: Database) -> Iterator[_PluginSettings]:
     """Activates the hooks as `hooked` does, without respecting user folders."""
     yield from _hook(db, respect_user_folders=False)
 
@@ -140,7 +145,9 @@ def test_start_changes_log_no_warning(
     start = db.heads.get_next(ea)
     with caplog.at_level(logging.WARNING, logger='namespace_folder'):
         assert db.functions.set_start(db.functions.get_at(ea), start)
-        folders.sweep(db, folders.Options(2, respect_user_folders=True))
+        folders.sweep(
+            db, settings_database.Settings(2, respect_user_folders=True)
+        )
         assert db.functions.set_start(db.functions.get_at(start), ea)
     assert not caplog.records
 
@@ -203,7 +210,7 @@ def test_deleting_the_last_function_of_a_user_folder_keeps_it(
 
 @BOTH_BUILDS
 def test_a_function_re_created_at_once_is_listed_once_in_its_folder(
-    db: Database, folder_of: Callable[[str], str], hooked: _Settings
+    db: Database, folder_of: Callable[[str], str], hooked: _PluginSettings
 ) -> None:
     ea = db.functions.get_by_name(PEEK).start_ea
     reads = hooked.reads
@@ -211,21 +218,61 @@ def test_a_function_re_created_at_once_is_listed_once_in_its_folder(
     assert db.functions.create(ea)
     assert folder_of(PEEK) == PEEK_FOLDER
     assert _entry_count(ea) == 1
-    # The placement at IDA's link fetches both settings once. The deletion
-    # reads none.
-    assert hooked.reads - reads == 2
+    # The first sweep stored the settings in the database.
+    assert hooked.reads == reads
 
 
 def test_a_data_rename_reads_no_settings(db: Database) -> None:
-    settings = _Settings(respect_user_folders=True)
-    folder_hooks = hooks_folder.FolderHooks(db, settings)
+    plugin_settings = _PluginSettings(respect_user_folders=True)
+    folder_hooks = hooks_folder.FolderHooks(db, plugin_settings)
     folder_hooks.hook()
     try:
         ea = next(ea for ea, name in db.names if name == '__abi_tag')
         assert db.names.set_name(ea, 'abi_tag')
     finally:
         folder_hooks.unhook()
-    assert settings.reads == 0
+    assert plugin_settings.reads == 0
+
+
+def test_hooks_use_the_defaults_until_a_sweep_stores_them(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    plugin_settings = _PluginSettings(respect_user_folders=True)
+    folder_hooks = hooks_folder.FolderHooks(db, plugin_settings)
+    folder_hooks.hook()
+    try:
+        _rename(db, TOP_LEVEL, '_ZN3top5inner8TopLevelEi')
+    finally:
+        folder_hooks.unhook()
+    assert folder_of('_ZN3top5inner8TopLevelEi') == '/top/inner'
+    assert plugin_settings.reads == 2
+    assert not ida_netnode.netnode.exist(settings_database._NETNODE_SETTINGS)
+
+
+def test_unchanged_settings_are_not_stored_again(
+    hooked: _PluginSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writes = []
+    monkeypatch.setattr(
+        ida_netnode.netnode, 'setblob', lambda *args: writes.append(args)
+    )
+    settings_database.store(settings_database.read(hooked))
+    assert not writes
+
+
+@pytest.mark.usefixtures('hooked')
+def test_hooks_follow_a_settings_change_and_its_undo(
+    db: Database, folder_of: Callable[[str], str]
+) -> None:
+    assert ida_undo.create_undo_point('namespace_folder:settings', 'Settings')
+    settings_database.store(
+        settings_database.Settings(max_depth=1, respect_user_folders=True)
+    )
+    _rename(db, PEEK, '_ZN3top5inner4PeekEv')
+    assert folder_of('_ZN3top5inner4PeekEv') == '/top'
+    assert ida_undo.perform_undo()
+    _rename(db, PEEK, '_ZN3top5inner4PeekEv')
+    assert folder_of('_ZN3top5inner4PeekEv') == '/top/inner'
 
 
 def _into_nested_source_folder(folder_of: Callable[[str], str]) -> str:
